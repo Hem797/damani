@@ -1,0 +1,119 @@
+import 'package:damani/data/store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Product _p({int daysAgo = 0, int months = 24, double price = 1000, String cat = 'إلكترونيات', String shop = 'متجر', int returnDays = 0}) {
+  final d = today.subtract(Duration(days: daysAgo));
+  return Product(id: 'p$daysAgo$price', name: 'منتج', store: shop, category: cat, price: price, purchased: d, warrantyMonths: months, addedAt: d, returnDays: returnDays);
+}
+
+void main() {
+  group('رمز QR الضريبي', () {
+    test('يقرأ الفاتورة اللي يولدها التطبيق', () {
+      final qr = DemoData.zatcaQr(seller: 'عالم التقنية', vatNo: '310122393500003', time: '2026-11-17T18:42:10Z', total: '1149.00', vat: '149.87');
+      final d = DemoData.parseZatcaQr(qr)!;
+      expect(d.store, 'عالم التقنية');
+      expect(d.vatNo, '310122393500003');
+      expect(d.total, 1149.0);
+      expect(d.vat, 149.87);
+      expect(d.date!.toUtc(), DateTime.utc(2026, 11, 17, 18, 42, 10));
+      expect(d.fromQr, isTrue);
+    });
+
+    test('يرفض الرموز اللي مو فواتير', () {
+      expect(DemoData.parseZatcaQr('https://example.com'), isNull);
+      expect(DemoData.parseZatcaQr(''), isNull);
+    });
+  });
+
+  group('حالة الضمان', () {
+    test('ساري / ينتهي قريبًا / منتهي', () {
+      expect(_p(daysAgo: 10).status, WarrantyStatus.active);
+      expect(_p(daysAgo: 720).status, WarrantyStatus.expiring);
+      expect(_p(daysAgo: 800).status, WarrantyStatus.expired);
+    });
+
+    test('تاريخ الانتهاء = الشراء + المدة', () {
+      final p = Product(id: 'x', name: 'n', store: 's', category: 'أثاث', price: 1, purchased: DateTime(2026, 1, 31), warrantyMonths: 12, addedAt: DateTime(2026));
+      expect(p.ends, DateTime(2027, 1, 31));
+    });
+
+    test('مهلة الاسترجاع', () {
+      expect(_p(daysAgo: 2, returnDays: 7).returnDaysLeft, 5);
+      expect(_p(daysAgo: 9, returnDays: 7).returnDaysLeft, isNull);
+      expect(_p(daysAgo: 1).returnDaysLeft, isNull);
+    });
+
+    test('الضريبة محسوبة من السعر إذا ما كانت موجودة', () {
+      expect(_p(price: 115).vatAmount, closeTo(15, 0.001));
+    });
+  });
+
+  group('صياغة عربية', () {
+    test('الأيام', () {
+      expect(daysWord(1), 'يوم واحد');
+      expect(daysWord(2), 'يومان');
+      expect(daysWord(8), '8 أيام');
+      expect(daysWord(16), '16 يومًا');
+    });
+    test('الأشهر والسنوات', () {
+      expect(monthsWord(6), '6 أشهر');
+      expect(monthsWord(12), 'سنة');
+      expect(monthsWord(24), 'سنتان');
+      expect(monthsWord(36), '3 سنوات');
+    });
+  });
+
+  group('المخزن والإحصائيات', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('أول تشغيل يضيف البيانات التجريبية مثل التصميم', () async {
+      await store.load();
+      expect(store.products, isNotEmpty);
+      expect(store.count(WarrantyStatus.expiring), 2);
+      expect(store.count(WarrantyStatus.expired), 1);
+    });
+
+    test('الإضافة والحذف والحفظ', () async {
+      await store.load();
+      store.clearAll();
+      store.add(_p(daysAgo: 3, price: 500, shop: 'أ'));
+      store.add(_p(daysAgo: 4, price: 1500, shop: 'ب', cat: 'أثاث'));
+      expect(store.products.length, 2);
+      expect(store.underWarrantyValue, 2000);
+      expect(store.topStores(store.products).first.$1, 'ب');
+      final share = store.categoryShare(store.products);
+      expect(share.first.$1, 'أثاث');
+      expect(share.first.$2, closeTo(0.75, 0.001));
+
+      // نعيد التحميل كأن التطبيق انقفل وانفتح
+      await store.load();
+      expect(store.products.length, 2);
+      store.remove(store.products.first.id);
+      expect(store.products.length, 1);
+    });
+
+    test('الإشعارات تطلع للضمانات القريبة وتنقرأ', () async {
+      await store.load();
+      store.resetDemo();
+      final warranty = store.notices.where((n) => n.kind == NoticeKind.warranty).toList();
+      expect(warranty, isNotEmpty);
+      final before = store.unreadCount;
+      store.markRead(warranty);
+      expect(store.unreadCount, before - warranty.length);
+    });
+
+    test('طلب الصيانة يتقدم مرحلة مرحلة', () async {
+      await store.load();
+      store.resetDemo();
+      final p = store.products.first;
+      store.addClaim(Claim(id: '123456', productId: p.id, issue: 'لا يعمل', description: '', via: 'واتساب', createdAt: DateTime.now()));
+      expect(store.openClaimFor(p.id), isNotNull);
+      for (var i = 0; i < 5; i++) {
+        store.advanceClaim('123456');
+      }
+      expect(store.claimById('123456')!.done, isTrue);
+      expect(store.openClaimFor(p.id), isNull);
+    });
+  });
+}

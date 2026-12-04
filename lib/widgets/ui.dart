@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../data/demo_data.dart';
+import '../data/models.dart';
 import '../theme/app_theme.dart';
 
 // ─────────────────────────────── Logo ───────────────────────────────
@@ -203,7 +203,7 @@ class CircleIconButton extends StatelessWidget {
           height: 18,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: AppColors.danger500, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-          child: Text('$badge', style: AppText.label.copyWith(fontSize: 9, height: 1, color: Colors.white)),
+          child: Text(badge! > 9 ? '9+' : '$badge', style: AppText.label.copyWith(fontSize: 9, height: 1, color: Colors.white)),
         ),
       ),
     ]);

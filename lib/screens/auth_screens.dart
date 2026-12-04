@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
@@ -13,8 +14,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _phone = TextEditingController(text: '55 123 4821');
-  bool get _valid => _phone.text.replaceAll(' ', '').length == 9 && _phone.text.trim().startsWith('5');
+  final _phone = TextEditingController(text: _pretty(store.phone));
+
+  static String _pretty(String d) => d.length == 9 ? '${d.substring(0, 2)} ${d.substring(2, 5)} ${d.substring(5)}' : d;
+  String get _digits => _phone.text.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^(966|0)'), '');
+  bool get _valid => _digits.length == 9 && _digits.startsWith('5');
 
   @override
   void dispose() {
@@ -99,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  AppButton('إرسال رمز التحقق', onPressed: _valid ? () => Navigator.of(context).pushNamed(Routes.otp) : null),
+                  AppButton('إرسال رمز التحقق', onPressed: _valid ? () => Navigator.of(context).pushNamed(Routes.otp, arguments: _digits) : null),
                   const SizedBox(height: 18),
                   Row(children: [
                     const Expanded(child: Divider(color: Color(0xFFD3DBD8))),
@@ -107,7 +111,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Expanded(child: Divider(color: Color(0xFFD3DBD8))),
                   ]),
                   const SizedBox(height: 18),
-                  AppButton('المتابعة كزائر', kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false)),
+                  AppButton('المتابعة كزائر', kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () {
+                    store.loginAsGuest();
+                    Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
+                  }),
                 ]),
               ),
               const Spacer(),
@@ -144,14 +151,15 @@ class _LoginScreenState extends State<LoginScreen> {
 // ─────────────────────────────── رمز التحقق ───────────────────────────────
 
 class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key});
+  const OtpScreen({super.key, this.phone = ''});
+  final String phone;
   @override
   State<OtpScreen> createState() => _OtpScreenState();
 }
 
 class _OtpScreenState extends State<OtpScreen> {
-  String _code = '482';
-  int _seconds = 42;
+  String _code = '';
+  int _seconds = 60;
 
   @override
   void initState() {
@@ -174,9 +182,55 @@ class _OtpScreenState extends State<OtpScreen> {
         _code += k;
       }
     });
+    if (_code.length == 4) Future<void>.delayed(const Duration(milliseconds: 250), () => mounted ? _confirm() : null);
   }
 
-  void _confirm() => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
+  bool _busy = false;
+
+  /// نسخة المشروع: أي رمز من 4 أرقام يقبل (الربط مع خدمة رسائل SMS في مرحلة لاحقة).
+  Future<void> _confirm() async {
+    if (_busy) return;
+    _busy = true;
+    var name = store.userName;
+    if (name.isEmpty || name == 'ضيف') name = await _askName() ?? '';
+    if (!mounted) return;
+    store.login(phone: widget.phone, name: name);
+    Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
+  }
+
+  Future<String?> _askName() {
+    final c = TextEditingController();
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 16 + MediaQuery.viewInsetsOf(ctx).bottom + MediaQuery.paddingOf(ctx).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('وش نناديك؟', style: AppText.h2),
+          Text('اسمك يظهر في الرئيسية وفي طلبات الضمان', style: AppText.caption),
+          const SizedBox(height: 14),
+          TextField(
+            controller: c,
+            autofocus: true,
+            style: AppText.bodyMedium,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (v) => Navigator.of(ctx).pop(v),
+            decoration: InputDecoration(
+              hintText: 'مثال: عبدالله الشهري',
+              filled: true,
+              fillColor: AppColors.bg,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 14),
+          AppButton('متابعة', onPressed: () => Navigator.of(ctx).pop(c.text)),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +254,7 @@ class _OtpScreenState extends State<OtpScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text('أدخل رمز التحقق', style: AppText.h1),
-                Text('أرسلنا رمزًا من 4 أرقام إلى رقم جوالك', style: AppText.body.copyWith(color: AppColors.textSecondary)),
+                Text('أرسلنا رمزًا من 4 أرقام إلى رقم جوالك (أي 4 أرقام في نسخة المشروع)', style: AppText.body.copyWith(color: AppColors.textSecondary)),
                 const SizedBox(height: 8),
                 Row(children: [
                   Container(
@@ -208,7 +262,7 @@ class _OtpScreenState extends State<OtpScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.border)),
-                    child: PhoneText('+966 55 123 4821', style: AppText.title.copyWith(fontSize: 14)),
+                    child: PhoneText(widget.phone.length == 9 ? '+966 ${widget.phone.substring(0, 2)} ${widget.phone.substring(2, 5)} ${widget.phone.substring(5)}' : '+966', style: AppText.title.copyWith(fontSize: 14)),
                   ),
                   const SizedBox(width: 10),
                   InkWell(

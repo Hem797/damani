@@ -1,33 +1,80 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../data/demo_data.dart';
+import '../data/device.dart';
+import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
+import 'main_shell.dart' show EmptyState;
 
 // ─────────────────────────────── مسح QR ───────────────────────────────
 
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key});
+  const ScanScreen({super.key, this.photoMode = false});
+  final bool photoMode;
   @override
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
 class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _line = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat(reverse: true);
-  bool _qrMode = true;
+  final _camera = MobileScannerController(formats: const [BarcodeFormat.qrCode], detectionSpeed: DetectionSpeed.noDuplicates);
+  late bool _qrMode = !widget.photoMode;
   bool _flash = false;
+  bool _noCamera = false;
+  InvoiceDraft? _draft;
+  bool _invalid = false;
 
   @override
   void dispose() {
     _line.dispose();
+    _camera.dispose();
     super.dispose();
   }
+
+  void _onDetect(BarcodeCapture cap) {
+    if (_draft != null) return;
+    for (final b in cap.barcodes) {
+      final raw = b.rawValue;
+      if (raw == null) continue;
+      final d = DemoData.parseZatcaQr(raw);
+      setState(() {
+        _draft = d;
+        _invalid = d == null;
+      });
+      if (d != null) _camera.stop();
+      return;
+    }
+  }
+
+  void _retry() {
+    setState(() {
+      _draft = null;
+      _invalid = false;
+    });
+    if (!_noCamera) _camera.start();
+  }
+
+  void _useDemo() => setState(() {
+        _draft = DemoData.parseZatcaQr(DemoData.zatcaQr());
+        _invalid = false;
+      });
+
+  Future<void> _photo(ImageSource src) async {
+    final path = await Device.pickImage(src);
+    if (path == null || !mounted) return;
+    Navigator.of(context).pushReplacementNamed(Routes.invoiceForm, arguments: InvoiceDraft(image: path, date: DateTime.now()));
+  }
+
+  void _continue() => Navigator.of(context).pushReplacementNamed(Routes.invoiceForm, arguments: _draft);
 
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final d = _draft;
     return Scaffold(
       backgroundColor: const Color(0xFF1B2421),
       body: Stack(children: [
@@ -36,12 +83,27 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF26332F), Color(0xFF3B4642), Color(0xFF1B2421)], stops: [0, 0.55, 1])),
           ),
         ),
+        // الكاميرا الحقيقية — وإذا ما كانت متاحة نعرض فاتورة تجريبية
+        if (!_noCamera)
+          Positioned.fill(
+            child: MobileScanner(
+              controller: _camera,
+              onDetect: _onDetect,
+              errorBuilder: (context, error) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && !_noCamera) setState(() => _noCamera = true);
+                });
+                return const SizedBox.shrink();
+              },
+              placeholderBuilder: (_) => const SizedBox.shrink(),
+            ),
+          ),
         Positioned.fill(
-          bottom: 234 + bottom,
+          bottom: 250 + bottom,
           child: Center(
             child: Transform.translate(
               offset: const Offset(0, 30),
-              child: _Receipt(lineAnim: _line),
+              child: _noCamera ? _Receipt(lineAnim: _line) : _ScanFrame(lineAnim: _line, found: d != null),
             ),
           ),
         ),
@@ -53,8 +115,19 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
                   CircleIconButton(Icons.close_rounded, bg: Colors.white.withValues(alpha: 0.16), color: Colors.white, bordered: false, onTap: () => Navigator.of(context).pop()),
-                  Expanded(child: Text('امسح رمز الفاتورة', textAlign: TextAlign.center, style: AppText.h3.copyWith(color: Colors.white))),
-                  CircleIconButton(_flash ? Icons.flashlight_off_rounded : Icons.flashlight_on_rounded, bg: Colors.white.withValues(alpha: _flash ? 0.32 : 0.16), color: Colors.white, bordered: false, onTap: () => setState(() => _flash = !_flash)),
+                  Expanded(child: Text(_qrMode ? 'امسح رمز الفاتورة' : 'صوّر الفاتورة', textAlign: TextAlign.center, style: AppText.h3.copyWith(color: Colors.white))),
+                  CircleIconButton(
+                    _flash ? Icons.flashlight_off_rounded : Icons.flashlight_on_rounded,
+                    bg: Colors.white.withValues(alpha: _flash ? 0.32 : 0.16),
+                    color: Colors.white,
+                    bordered: false,
+                    onTap: _noCamera
+                        ? null
+                        : () {
+                            _camera.toggleTorch();
+                            setState(() => _flash = !_flash);
+                          },
+                  ),
                 ]),
               ),
             ),
@@ -64,9 +137,12 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(17)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.qr_code_2_rounded, size: 16, color: Colors.white),
+                Icon(_noCamera ? Icons.videocam_off_outlined : Icons.qr_code_2_rounded, size: 16, color: Colors.white),
                 const SizedBox(width: 6),
-                Text(_qrMode ? 'وجّه الكاميرا نحو رمز QR في الفاتورة' : 'صوّر الفاتورة كاملة بوضوح', style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white)),
+                Text(
+                  _noCamera ? 'الكاميرا غير متاحة — جرّب بالفاتورة التجريبية' : (_qrMode ? 'وجّه الكاميرا نحو رمز QR في الفاتورة' : 'صوّر الفاتورة كاملة بوضوح'),
+                  style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white),
+                ),
               ]),
             ),
           ]),
@@ -78,38 +154,70 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
           child: Container(
             padding: EdgeInsets.fromLTRB(20, 12, 20, 14 + bottom),
             decoration: const BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3))),
-              const SizedBox(height: 12),
-              Row(children: [
-                Container(width: 48, height: 48, decoration: const BoxDecoration(color: AppColors.success50, shape: BoxShape.circle), child: const Icon(Icons.check_circle_rounded, color: AppColors.success500, size: 28)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('تم التعرف على الفاتورة', style: AppText.title),
-                    Text('عالم التقنية · 17 نوفمبر 2026 · 6:42 م', style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3))),
+                const SizedBox(height: 12),
+                if (_qrMode) _status(d),
+                if (_qrMode) const SizedBox(height: 12),
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
+                  child: Row(children: [
+                    _mode(true, Icons.qr_code_scanner_rounded, 'رمز QR'),
+                    const SizedBox(width: 4),
+                    _mode(false, Icons.photo_camera_outlined, 'تصوير'),
                   ]),
                 ),
-                const Money(1149, size: 16),
+                const SizedBox(height: 12),
+                if (!_qrMode)
+                  Row(children: [
+                    Expanded(child: AppButton('التقاط صورة', icon: Icons.photo_camera_rounded, onPressed: () => _photo(ImageSource.camera))),
+                    const SizedBox(width: 10),
+                    AppButton('المعرض', kind: ButtonKind.secondary, expand: false, icon: Icons.photo_library_outlined, onPressed: () => _photo(ImageSource.gallery)),
+                  ])
+                else if (d != null)
+                  AppButton('متابعة وإكمال البيانات', icon: Icons.arrow_forward_rounded, onPressed: _continue)
+                else if (_noCamera)
+                  AppButton('تجربة بالفاتورة التجريبية', icon: Icons.receipt_long_rounded, onPressed: _useDemo)
+                else
+                  AppButton('إدخال يدوي بدلًا من المسح', kind: ButtonKind.outline, icon: Icons.edit_note_rounded, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.invoiceForm)),
               ]),
-              const SizedBox(height: 12),
-              Container(
-                height: 44,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
-                child: Row(children: [
-                  _mode(true, Icons.qr_code_scanner_rounded, 'رمز QR'),
-                  const SizedBox(width: 4),
-                  _mode(false, Icons.photo_camera_outlined, 'تصوير'),
-                ]),
-              ),
-              const SizedBox(height: 12),
-              AppButton('متابعة وإكمال البيانات', icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.invoiceForm)),
-            ]),
+            ),
           ),
         ),
       ]),
     );
+  }
+
+  Widget _status(InvoiceDraft? d) {
+    if (d != null) {
+      final when = d.date == null ? '' : ' · ${fmtDate(d.date!)} · ${fmtTime(d.date!)}';
+      return Row(children: [
+        Container(width: 48, height: 48, decoration: const BoxDecoration(color: AppColors.success50, shape: BoxShape.circle), child: const Icon(Icons.check_circle_rounded, color: AppColors.success500, size: 28)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('تم التعرف على الفاتورة', style: AppText.title),
+            Text('${d.store}$when', style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+        Money(d.total ?? 0, size: 16),
+        const SizedBox(width: 4),
+        IconButton(onPressed: _retry, tooltip: 'إعادة المسح', icon: const Icon(Icons.refresh_rounded, color: AppColors.textTertiary)),
+      ]);
+    }
+    final (icon, tone, title, sub) = _invalid
+        ? (Icons.error_outline_rounded, Tone.danger, 'هذا الرمز مو فاتورة ضريبية', 'امسح رمز QR المطبوع أسفل الفاتورة')
+        : (Icons.qr_code_scanner_rounded, Tone.primary, 'جاهز للمسح', 'يقرأ رمز هيئة الزكاة والضريبة تلقائيًا');
+    return Row(children: [
+      Container(width: 48, height: 48, decoration: BoxDecoration(color: tone.bg, shape: BoxShape.circle), child: Icon(icon, color: tone.fg, size: 26)),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: AppText.title), Text(sub, style: AppText.caption)])),
+      if (_invalid) TextButton(onPressed: _retry, child: const Text('إعادة')),
+    ]);
   }
 
   Widget _mode(bool qr, IconData icon, String label) {
@@ -131,6 +239,40 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
   }
 }
 
+/// إطار المسح فوق الكاميرا.
+class _ScanFrame extends StatelessWidget {
+  const _ScanFrame({required this.lineAnim, required this.found});
+  final Animation<double> lineAnim;
+  final bool found;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 240,
+        height: 240,
+        child: Stack(children: [
+          const Positioned.fill(child: CustomPaint(painter: _CornersOnly())),
+          if (found)
+            Center(child: Container(width: 72, height: 72, decoration: const BoxDecoration(color: AppColors.success500, shape: BoxShape.circle), child: const Icon(Icons.check_rounded, color: Colors.white, size: 44)))
+          else
+            AnimatedBuilder(
+              animation: lineAnim,
+              builder: (_, __) => Positioned(
+                left: 16,
+                right: 16,
+                top: 16 + lineAnim.value * 204,
+                child: Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(2),
+                    gradient: LinearGradient(colors: [AppColors.gold500.withValues(alpha: 0), AppColors.gold500, AppColors.gold500.withValues(alpha: 0)]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+}
+
+/// فاتورة تجريبية تظهر إذا الكاميرا غير متاحة (مثل نسخة المتصفح).
 class _Receipt extends StatelessWidget {
   const _Receipt({required this.lineAnim});
   final Animation<double> lineAnim;
@@ -142,6 +284,7 @@ class _Receipt extends StatelessWidget {
           const Spacer(),
           Text(b, style: s(9, bold ? FontWeight.w700 : FontWeight.w500)),
         ]);
+    final now = DateTime.now();
     return Container(
       width: 200,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -184,7 +327,8 @@ class _Receipt extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 4),
-        Text('2026-11-17  18:42', textDirection: TextDirection.ltr, style: s(8, FontWeight.w400, const Color(0xFF777777))),
+        Text('${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}  ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+            textDirection: TextDirection.ltr, style: s(8, FontWeight.w400, const Color(0xFF777777))),
       ]),
     );
   }
@@ -201,28 +345,98 @@ class _CornersOnly extends CustomPainter {
 // ─────────────────────────────── بيانات الفاتورة ───────────────────────────────
 
 class InvoiceFormScreen extends StatefulWidget {
-  const InvoiceFormScreen({super.key});
+  const InvoiceFormScreen({super.key, this.draft});
+  final InvoiceDraft? draft;
   @override
   State<InvoiceFormScreen> createState() => _InvoiceFormScreenState();
 }
 
 class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
-  final _name = TextEditingController(text: 'شاشة ألعاب 27 بوصة');
+  late final InvoiceDraft _d = widget.draft ?? const InvoiceDraft();
+  late final bool _qr = _d.fromQr;
+  final _name = TextEditingController();
   final _serial = TextEditingController();
+  final _invoiceNo = TextEditingController();
+  late final _store = TextEditingController(text: _d.store ?? '');
+  late final _total = TextEditingController(text: _d.total == null ? '' : _d.total!.toStringAsFixed(2));
+  late DateTime _date = _d.date ?? DateTime.now();
+  late String? _invoiceImage = _d.image;
+  String? _warrantyImage;
   int _category = 0;
-  int _warranty = 2;
+  int _warrantyMonths = 24;
   bool _remind = true;
   bool _returnAlert = true;
   final _reminders = {30: true, 7: true, 1: true};
-  static const _cats = ['إلكترونيات', 'أجهزة منزلية', 'أثاث', 'ملابس', 'أخرى'];
-  static const _wLabels = ['6 أشهر', 'سنة', 'سنتان', 'مخصص'];
-  static const _ends = ['17 مايو 2027', '17 نوفمبر 2027', '17 نوفمبر 2028', 'حدد التاريخ'];
+  bool _tried = false;
+
+  static const _presets = [6, 12, 24];
 
   @override
   void dispose() {
-    _name.dispose();
-    _serial.dispose();
+    for (final c in [_name, _serial, _invoiceNo, _store, _total]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  double? get _price => double.tryParse(_total.text.replaceAll(',', '').replaceAll('٫', '.').trim());
+  DateTime get _ends => DateTime(_date.year, _date.month + _warrantyMonths, _date.day);
+
+  Future<void> _pickDate() async {
+    final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2010), lastDate: DateTime.now());
+    if (d != null) setState(() => _date = DateTime(d.year, d.month, d.day, _date.hour, _date.minute));
+  }
+
+  Future<void> _customWarranty() async {
+    final m = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('مدة الضمان', style: AppText.h3),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in const [1, 3, 18, 36, 48, 60, 120]) SelectChip(monthsWord(m), selected: _warrantyMonths == m, onTap: () => Navigator.of(ctx).pop(m)),
+            ]),
+            const SizedBox(height: 12),
+          ]),
+        ),
+      ),
+    );
+    if (m != null) setState(() => _warrantyMonths = m);
+  }
+
+  void _save() {
+    setState(() => _tried = true);
+    final price = _price;
+    if (_name.text.trim().isEmpty || _store.text.trim().isEmpty || price == null || price <= 0) {
+      Device.toast(context, 'أكمل الحقول المطلوبة: اسم المنتج والمتجر والمبلغ', icon: Icons.error_outline_rounded);
+      return;
+    }
+    final p = Product(
+      id: store.newId(),
+      name: _name.text.trim(),
+      store: _store.text.trim(),
+      category: categories[_category],
+      price: price,
+      vat: _d.vat,
+      purchased: _date,
+      warrantyMonths: _warrantyMonths,
+      addedAt: DateTime.now(),
+      returnDays: _returnAlert ? 7 : 0,
+      invoiceNo: _invoiceNo.text.trim().isEmpty ? null : _invoiceNo.text.trim(),
+      vatNo: _d.vatNo,
+      serial: _serial.text.trim().isEmpty ? null : _serial.text.trim(),
+      invoiceImage: _invoiceImage,
+      warrantyImage: _warrantyImage,
+      reminders: _remind ? [for (final e in _reminders.entries) if (e.value) e.key] : const [],
+      fromQr: _qr,
+    );
+    store.add(p);
+    Navigator.of(context).pushReplacementNamed(Routes.success, arguments: p.id);
   }
 
   Widget _auto(String label, String value, {bool last = false, bool ltr = false}) => InfoRow(
@@ -235,101 +449,187 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         ]),
       );
 
-  Widget _field(TextEditingController c, String label, IconData icon, {String? hint, bool focused = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: AppText.captionMedium),
-        const SizedBox(height: 6),
-        TextField(
-          controller: c,
-          style: AppText.bodyMedium,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: AppText.bodyMedium.copyWith(color: AppColors.textTertiary),
-            prefixIcon: Icon(icon, size: 20, color: focused ? AppColors.primary600 : AppColors.textTertiary),
-            filled: true,
-            fillColor: AppColors.surface,
-            contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 14),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: focused ? AppColors.primary500 : AppColors.border, width: focused ? 1.5 : 1)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary500, width: 1.5)),
+  Widget _field(TextEditingController c, String label, IconData icon, {String? hint, bool required = false, TextInputType? keyboard, String? suffix}) {
+    final error = required && _tried && c.text.trim().isEmpty;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: AppText.captionMedium),
+      const SizedBox(height: 6),
+      TextField(
+        controller: c,
+        keyboardType: keyboard,
+        onChanged: (_) => setState(() {}),
+        style: AppText.bodyMedium,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: AppText.bodyMedium.copyWith(color: AppColors.textTertiary),
+          prefixIcon: Icon(icon, size: 20, color: AppColors.textTertiary),
+          suffixText: suffix,
+          filled: true,
+          fillColor: AppColors.surface,
+          contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 14),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: error ? AppColors.danger500 : AppColors.border)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary500, width: 1.5)),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _photoTile(String title, String sub, String? path, ValueChanged<String> onPicked) => Material(
+        color: AppColors.bg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.primary300, width: 1.5)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () async {
+            final p = await Device.pickImageWithSheet(context, title: title);
+            if (p != null) onPicked(p);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: path == null ? const ColoredBox(color: AppColors.surface, child: Icon(Icons.add_a_photo_outlined, color: AppColors.primary600)) : AttachmentImage(path),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: AppText.title.copyWith(fontSize: 14)),
+                  Text(path == null ? sub : 'تمت الإضافة · اضغط للتغيير', style: AppText.caption.copyWith(color: path == null ? null : AppColors.success500)),
+                ]),
+              ),
+              if (path != null) const Icon(Icons.check_circle_rounded, color: AppColors.success500),
+            ]),
           ),
         ),
-      ]);
+      );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Column(children: [
-            const TopBar(title: 'بيانات الفاتورة', subtitle: 'الخطوة الأخيرة', actions: [CircleIconButton(Icons.more_vert_rounded, bg: AppColors.bg, bordered: false)]),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.primary200)),
-                    child: Row(children: [
-                      Container(width: 40, height: 40, decoration: BoxDecoration(color: AppColors.primary600, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 22)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('تمت التعبئة تلقائيًا من رمز QR', style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary800)),
-                          Text('راجع البيانات وأكمل معلومات المنتج', style: AppText.caption.copyWith(color: AppColors.primary700)),
-                        ]),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(height: 16),
-                  AppCard(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                    child: Column(children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10, bottom: 2),
-                        child: Row(children: [const Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('بيانات الفاتورة', style: AppText.title)]),
-                      ),
-                      _auto('المتجر', 'عالم التقنية'),
-                      _auto('الرقم الضريبي', '310122393500003', ltr: true),
-                      _auto('التاريخ والوقت', '17 نوفمبر 2026 · 6:42 م'),
-                      _auto('الإجمالي شامل الضريبة', '1,149.00 ر.س'),
-                      _auto('ضريبة القيمة المضافة', '149.87 ر.س', last: true),
-                    ]),
-                  ),
-                  const SizedBox(height: 16),
-                  AppCard(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [const Icon(Icons.inventory_2_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('معلومات المنتج', style: AppText.title)]),
-                      const SizedBox(height: 14),
-                      _field(_name, 'اسم المنتج', Icons.desktop_windows_outlined, focused: true),
-                      const SizedBox(height: 14),
-                      Text('الفئة', style: AppText.captionMedium),
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (var i = 0; i < _cats.length; i++)
-                          SelectChip(_cats[i], height: 34, selected: _category == i, icon: _category == i ? Icons.check_rounded : null, onTap: () => setState(() => _category = i)),
+  Widget build(BuildContext context) {
+    final presetIndex = _presets.indexOf(_warrantyMonths);
+    final wLabels = ['6 أشهر', 'سنة', 'سنتان', presetIndex < 0 ? monthsWord(_warrantyMonths) : 'مخصص'];
+    final selected = presetIndex < 0 ? 3 : presetIndex;
+    final electronic = _category <= 1;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(children: [
+          TopBar(title: 'بيانات الفاتورة', subtitle: _qr ? 'الخطوة الأخيرة' : 'إدخال الفاتورة'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.primary200)),
+                  child: Row(children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: AppColors.primary600, borderRadius: BorderRadius.circular(12)),
+                      child: Icon(_qr ? Icons.auto_awesome_rounded : (_invoiceImage != null ? Icons.image_rounded : Icons.edit_note_rounded), color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_qr ? 'تمت التعبئة تلقائيًا من رمز QR' : (_invoiceImage != null ? 'صورة الفاتورة محفوظة' : 'إدخال يدوي'), style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary800)),
+                        Text(_qr ? 'راجع البيانات وأكمل معلومات المنتج' : 'أكمل بيانات الفاتورة والمنتج', style: AppText.caption.copyWith(color: AppColors.primary700)),
                       ]),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 16),
+                AppCard(
+                  padding: _qr ? const EdgeInsets.fromLTRB(16, 6, 16, 6) : const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: _qr ? 10 : 0, bottom: _qr ? 2 : 14),
+                      child: Row(children: [const Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('بيانات الفاتورة', style: AppText.title)]),
+                    ),
+                    if (_qr) ...[
+                      _auto('المتجر', _d.store ?? '-'),
+                      if (_d.vatNo != null) _auto('الرقم الضريبي', _d.vatNo!, ltr: true),
+                      _auto('التاريخ والوقت', '${fmtDate(_date)} · ${fmtTime(_date)}'),
+                      _auto('الإجمالي شامل الضريبة', '${fmt(_d.total ?? 0, 2)} ر.س'),
+                      _auto('ضريبة القيمة المضافة', '${fmt(_d.vat ?? (_d.total ?? 0) * 15 / 115, 2)} ر.س', last: true),
+                    ] else ...[
+                      _field(_store, 'المتجر', Icons.storefront_outlined, hint: 'مثال: عالم التقنية', required: true),
                       const SizedBox(height: 14),
-                      Text('مدة الضمان', style: AppText.captionMedium),
-                      const SizedBox(height: 8),
-                      Container(
-                        height: 44,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
-                        child: Row(children: [
-                          for (var i = 0; i < _wLabels.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 4),
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () => setState(() => _warranty = i),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(color: _warranty == i ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10), boxShadow: _warranty == i ? AppShadows.card : null),
-                                  child: Text(_wLabels[i], style: AppText.captionMedium.copyWith(fontSize: 13, fontWeight: _warranty == i ? FontWeight.w700 : FontWeight.w500, color: _warranty == i ? Colors.white : AppColors.textSecondary)),
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Expanded(child: _field(_total, 'المبلغ الإجمالي', Icons.payments_outlined, hint: '0.00', required: true, keyboard: const TextInputType.numberWithOptions(decimal: true), suffix: 'ر.س')),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('تاريخ الشراء', style: AppText.captionMedium),
+                            const SizedBox(height: 6),
+                            Material(
+                              color: AppColors.surface,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.border)),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: _pickDate,
+                                child: SizedBox(
+                                  height: 52,
+                                  child: Row(children: [
+                                    const SizedBox(width: 12),
+                                    const Icon(Icons.event_outlined, size: 20, color: AppColors.textTertiary),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(fmtDate(_date), style: AppText.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                  ]),
                                 ),
                               ),
                             ),
-                          ],
-                        ]),
-                      ),
+                          ]),
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _field(_invoiceNo, 'رقم الفاتورة (اختياري)', Icons.numbers_rounded, hint: 'مثال: INV-26-118842'),
+                      const SizedBox(height: 14),
+                      _photoTile('صورة الفاتورة', 'اختياري — نسخة واضحة تغنيك عن الورق', _invoiceImage, (p) => setState(() => _invoiceImage = p)),
+                    ],
+                  ]),
+                ),
+                const SizedBox(height: 16),
+                AppCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [const Icon(Icons.inventory_2_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('معلومات المنتج', style: AppText.title)]),
+                    const SizedBox(height: 14),
+                    _field(_name, 'اسم المنتج', iconFor(_name.text, categories[_category]), hint: 'مثال: شاشة ألعاب 27 بوصة', required: true),
+                    const SizedBox(height: 14),
+                    Text('الفئة', style: AppText.captionMedium),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (var i = 0; i < categories.length; i++)
+                        SelectChip(categories[i], height: 34, selected: _category == i, icon: _category == i ? Icons.check_rounded : null, onTap: () => setState(() => _category = i)),
+                    ]),
+                    const SizedBox(height: 14),
+                    Text('مدة الضمان', style: AppText.captionMedium),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 44,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
+                      child: Row(children: [
+                        for (var i = 0; i < wLabels.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => i == 3 ? _customWarranty() : setState(() => _warrantyMonths = _presets[i]),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(color: selected == i ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10), boxShadow: selected == i ? AppShadows.card : null),
+                                child: Text(wLabels[i], style: AppText.captionMedium.copyWith(fontSize: 13, fontWeight: selected == i ? FontWeight.w700 : FontWeight.w500, color: selected == i ? Colors.white : AppColors.textSecondary)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ]),
+                    ),
+                    if (electronic && _warrantyMonths < 24) ...[
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -340,88 +640,73 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                           Expanded(child: Text('الحد الأدنى لضمان الأجهزة الكهربائية والإلكترونية في المملكة سنتان.', style: AppText.caption.copyWith(fontWeight: FontWeight.w500, color: AppColors.gold700))),
                         ]),
                       ),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        const Icon(Icons.event_available_outlined, size: 18, color: AppColors.primary600),
-                        const SizedBox(width: 6),
-                        Text.rich(
-                          TextSpan(children: [const TextSpan(text: 'ينتهي الضمان في '), TextSpan(text: _ends[_warranty], style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary700))]),
-                          style: AppText.captionMedium.copyWith(fontSize: 13),
-                        ),
-                      ]),
-                      const SizedBox(height: 14),
-                      _field(_serial, 'الرقم التسلسلي (اختياري)', Icons.tag_rounded, hint: 'مثال: GM27-QHD-77310'),
-                      const SizedBox(height: 14),
-                      Material(
-                        color: AppColors.bg,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.primary300, width: 1.5)),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () {},
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(children: [
-                              Container(width: 44, height: 44, decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.add_a_photo_outlined, color: AppColors.primary600)),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text('صورة بطاقة الضمان', style: AppText.title.copyWith(fontSize: 14)),
-                                  Text('اختياري — تساعدك عند طلب الصيانة', style: AppText.caption),
-                                ]),
-                              ),
-                            ]),
-                          ),
-                        ),
+                    ],
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      const Icon(Icons.event_available_outlined, size: 18, color: AppColors.primary600),
+                      const SizedBox(width: 6),
+                      Text.rich(
+                        TextSpan(children: [const TextSpan(text: 'ينتهي الضمان في '), TextSpan(text: fmtDate(_ends), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary700))]),
+                        style: AppText.captionMedium.copyWith(fontSize: 13),
                       ),
                     ]),
-                  ),
-                  const SizedBox(height: 16),
-                  AppCard(
-                    child: Column(children: [
-                      Row(children: [
-                        const Icon(Icons.notifications_active_outlined, size: 20, color: AppColors.primary600),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text('ذكّرني قبل انتهاء الضمان', style: AppText.title.copyWith(fontSize: 14))),
-                        AppToggle(value: _remind, onChanged: (v) => setState(() => _remind = v)),
-                      ]),
-                      if (_remind) ...[
-                        const SizedBox(height: 12),
-                        Row(children: [
-                          for (final d in const [30, 7, 1]) ...[
-                            SelectChip(d == 30 ? '30 يوم' : d == 7 ? '7 أيام' : 'يوم واحد', height: 32, selected: _reminders[d]!, icon: _reminders[d]! ? Icons.check_rounded : null, onTap: () => setState(() => _reminders[d] = !_reminders[d]!)),
-                            const SizedBox(width: 8),
-                          ],
-                        ]),
-                      ],
-                      const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: AppColors.divider)),
-                      Row(children: [
-                        const Icon(Icons.assignment_return_outlined, size: 20, color: AppColors.primary600),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('تنبيه مهلة الاسترجاع', style: AppText.title.copyWith(fontSize: 14)),
-                            Text('7 أيام من تاريخ الشراء', style: AppText.caption),
-                          ]),
-                        ),
-                        AppToggle(value: _returnAlert, onChanged: (v) => setState(() => _returnAlert = v)),
-                      ]),
+                    const SizedBox(height: 14),
+                    _field(_serial, 'الرقم التسلسلي (اختياري)', Icons.tag_rounded, hint: 'مثال: GM27-QHD-77310'),
+                    const SizedBox(height: 14),
+                    _photoTile('صورة بطاقة الضمان', 'اختياري — تساعدك عند طلب الصيانة', _warrantyImage, (p) => setState(() => _warrantyImage = p)),
+                  ]),
+                ),
+                const SizedBox(height: 16),
+                AppCard(
+                  child: Column(children: [
+                    Row(children: [
+                      const Icon(Icons.notifications_active_outlined, size: 20, color: AppColors.primary600),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('ذكّرني قبل انتهاء الضمان', style: AppText.title.copyWith(fontSize: 14))),
+                      AppToggle(value: _remind, onChanged: (v) => setState(() => _remind = v)),
                     ]),
-                  ),
-                ],
-              ),
+                    if (_remind) ...[
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        for (final d in const [30, 7, 1]) ...[
+                          SelectChip(d == 30 ? '30 يوم' : d == 7 ? '7 أيام' : 'يوم واحد', height: 32, selected: _reminders[d]!, icon: _reminders[d]! ? Icons.check_rounded : null, onTap: () => setState(() => _reminders[d] = !_reminders[d]!)),
+                          const SizedBox(width: 8),
+                        ],
+                      ]),
+                    ],
+                    const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: AppColors.divider)),
+                    Row(children: [
+                      const Icon(Icons.assignment_return_outlined, size: 20, color: AppColors.primary600),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('تنبيه مهلة الاسترجاع', style: AppText.title.copyWith(fontSize: 14)),
+                          Text('7 أيام من تاريخ الشراء', style: AppText.caption),
+                        ]),
+                      ),
+                      AppToggle(value: _returnAlert, onChanged: (v) => setState(() => _returnAlert = v)),
+                    ]),
+                  ]),
+                ),
+              ],
             ),
-            BottomActionBar(child: AppButton('حفظ الفاتورة', icon: Icons.save_outlined, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.success))),
-          ]),
-        ),
-      );
+          ),
+          BottomActionBar(child: AppButton('حفظ الفاتورة', icon: Icons.save_outlined, onPressed: _save)),
+        ]),
+      ),
+    );
+  }
 }
 
 // ─────────────────────────────── تم الحفظ ───────────────────────────────
 
 class SuccessScreen extends StatelessWidget {
-  const SuccessScreen({super.key});
+  const SuccessScreen({super.key, required this.productId});
+  final String productId;
   @override
   Widget build(BuildContext context) {
+    final p = store.byId(productId);
+    if (p == null) return const _Missing();
     Widget dot(double l, double t, double s, Color c, [bool bar = false]) => Positioned(
           left: l,
           top: t,
@@ -435,10 +720,12 @@ class SuccessScreen extends StatelessWidget {
               Icon(i, size: 20, color: AppColors.primary600),
               const SizedBox(height: 4),
               Text(l, style: AppText.caption),
-              Text(v, style: AppText.title.copyWith(fontSize: 13)),
+              Text(v, style: AppText.title.copyWith(fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
         );
+    final firstReminder = p.reminders.isEmpty ? null : p.reminders.reduce((a, b) => a > b ? a : b);
+    final nav = Navigator.of(context);
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -477,10 +764,10 @@ class SuccessScreen extends StatelessWidget {
               Text('تم حفظ الفاتورة بنجاح!', style: AppText.h1, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               Text.rich(
-                const TextSpan(children: [
-                  TextSpan(text: 'أضفنا '),
-                  TextSpan(text: 'شاشة ألعاب 27 بوصة', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                  TextSpan(text: ' إلى فواتيرك، وسنذكّرك قبل انتهاء الضمان بـ 30 يومًا.'),
+                TextSpan(children: [
+                  const TextSpan(text: 'أضفنا '),
+                  TextSpan(text: p.name, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  TextSpan(text: firstReminder == null ? ' إلى فواتيرك.' : ' إلى فواتيرك، وسنذكّرك قبل انتهاء الضمان بـ ${daysWord(firstReminder)}.'),
                 ]),
                 textAlign: TextAlign.center,
                 style: AppText.body.copyWith(height: 23 / 14, color: AppColors.textSecondary),
@@ -493,18 +780,18 @@ class SuccessScreen extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               child: Column(children: [
                 Row(children: [
-                  const ProductTile(icon: Icons.desktop_windows_outlined, size: 46),
+                  ProductTile(icon: p.icon, tone: p.tone, size: 46),
                   const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('شاشة ألعاب 27 بوصة', style: AppText.title), Text('عالم التقنية · إلكترونيات', style: AppText.caption)])),
-                  const StatusBadge(status: WarrantyStatus.active),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(p.name, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis), Text('${p.store} · ${p.category}', style: AppText.caption)])),
+                  StatusBadge(status: p.status),
                 ]),
                 const SizedBox(height: 12),
                 Row(children: [
-                  cell('المبلغ', '1,149 ر.س', Icons.payments_outlined),
+                  cell('المبلغ', '${fmt(p.price)} ر.س', Icons.payments_outlined),
                   const SizedBox(width: 8),
-                  cell('الضمان', 'سنتان', Icons.verified_user_outlined),
+                  cell('الضمان', monthsWord(p.warrantyMonths), Icons.verified_user_outlined),
                   const SizedBox(width: 8),
-                  cell('ينتهي في', 'نوفمبر 2028', Icons.event_outlined),
+                  cell('ينتهي في', fmtMonth(p.ends), Icons.event_outlined),
                 ]),
               ]),
             ),
@@ -513,9 +800,12 @@ class SuccessScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Column(children: [
-              AppButton('عرض الفاتورة', onPressed: () => Navigator.of(context).pushNamed(Routes.detailsNew)),
+              AppButton('عرض الفاتورة', onPressed: () {
+                nav.pushNamedAndRemoveUntil(Routes.home, (_) => false);
+                nav.pushNamed(Routes.details, arguments: p.id);
+              }),
               const SizedBox(height: 10),
-              AppButton('العودة للرئيسية', kind: ButtonKind.ghost, onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false, arguments: true)),
+              AppButton('العودة للرئيسية', kind: ButtonKind.ghost, onPressed: () => nav.pushNamedAndRemoveUntil(Routes.home, (_) => false, arguments: p.id)),
             ]),
           ),
         ]),
@@ -524,19 +814,46 @@ class SuccessScreen extends StatelessWidget {
   }
 }
 
+/// تظهر إذا المنتج أو الطلب انحذف.
+class _Missing extends StatelessWidget {
+  const _Missing();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Column(children: [
+            const TopBar(title: ''),
+            Expanded(
+              child: Center(
+                child: EmptyState(
+                  icon: Icons.search_off_rounded,
+                  title: 'ما لقينا هذي الفاتورة',
+                  sub: 'يمكن انحذفت',
+                  action: 'الرئيسية',
+                  onAction: () => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
 // ─────────────────────────────── طلب ضمان ───────────────────────────────
 
 class ClaimScreen extends StatefulWidget {
-  const ClaimScreen({super.key});
+  const ClaimScreen({super.key, required this.productId});
+  final String productId;
   @override
   State<ClaimScreen> createState() => _ClaimScreenState();
 }
 
 class _ClaimScreenState extends State<ClaimScreen> {
-  int _issue = 1;
+  int _issue = 0;
   int _via = 0;
-  final _desc = TextEditingController(text: 'صوت مرتفع جدًا أثناء العصر، بدأ قبل أسبوع تقريبًا ويزيد مع الحمولة الكبيرة.');
-  static const _issues = ['لا يعمل', 'صوت مرتفع', 'تسريب ماء', 'لا يعصر', 'أخرى'];
+  final _desc = TextEditingController();
+  final _images = <String>[];
+  static const _issues = ['لا يعمل', 'صوت مرتفع', 'عطل في الشاشة', 'مشكلة في البطارية', 'تسريب', 'أخرى'];
+  static const _vias = ['واتساب', 'البريد', 'نسخ النص'];
 
   @override
   void dispose() {
@@ -544,27 +861,59 @@ class _ClaimScreenState extends State<ClaimScreen> {
     super.dispose();
   }
 
+  String _message(Product p) {
+    final b = StringBuffer('السلام عليكم، أرغب بطلب صيانة/ضمان للمنتج التالي:\n\n')
+      ..writeln('المنتج: ${p.name}')
+      ..writeln('المتجر: ${p.store}')
+      ..writeln('تاريخ الشراء: ${fmtDate(p.purchased)}')
+      ..writeln('المبلغ: ${fmt(p.price, 2)} ر.س');
+    if (p.invoiceNo != null) b.writeln('رقم الفاتورة: ${p.invoiceNo}');
+    if (p.serial != null) b.writeln('الرقم التسلسلي: ${p.serial}');
+    b
+      ..writeln('ينتهي الضمان: ${fmtDate(p.ends)}${p.status == WarrantyStatus.expired ? ' (منتهي)' : ' (ساري)'}')
+      ..writeln()
+      ..writeln('المشكلة: ${_issues[_issue]}');
+    if (_desc.text.trim().isNotEmpty) b.writeln('الوصف: ${_desc.text.trim()}');
+    if (_images.isNotEmpty) b.writeln('مرفق ${_images.length} صورة للمشكلة.');
+    b
+      ..writeln()
+      ..write('— أُرسل عبر تطبيق ضماني');
+    return b.toString();
+  }
+
+  Future<void> _send(Product p) async {
+    final text = _message(p);
+    final nav = Navigator.of(context);
+    final c = Claim(id: store.newId(), productId: p.id, issue: _issues[_issue], description: _desc.text.trim(), via: _vias[_via], createdAt: DateTime.now(), images: List.of(_images));
+    switch (_via) {
+      case 0:
+        if (!await Device.whatsapp(text) && mounted) await Device.copy(context, text, message: 'ما قدرنا نفتح واتساب — نسخنا الطلب لك');
+      case 1:
+        if (!await Device.email(subject: 'طلب صيانة: ${p.name}', body: text) && mounted) await Device.copy(context, text, message: 'ما قدرنا نفتح البريد — نسخنا الطلب لك');
+      default:
+        if (mounted) await Device.copy(context, text, message: 'تم نسخ الطلب — الصقه في محادثة المتجر');
+    }
+    store.addClaim(c);
+    nav.pushReplacementNamed(Routes.tracking, arguments: c.id);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final p = store.byId(widget.productId);
+    if (p == null) return const _Missing();
+    final hasDetails = _desc.text.trim().isNotEmpty || _images.isNotEmpty;
     Widget step(int n, String l, bool done) => Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: 26,
             height: 26,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle),
-            child: done ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : Text('$n', style: AppText.label.copyWith(fontSize: 12, color: Colors.white)),
+            decoration: BoxDecoration(color: done ? AppColors.primary600 : AppColors.surface, shape: BoxShape.circle, border: done ? null : Border.all(color: AppColors.primary300, width: 1.5)),
+            child: done ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : Text('$n', style: AppText.label.copyWith(fontSize: 12, color: AppColors.primary700)),
           ),
           const SizedBox(width: 6),
           Text(l, style: AppText.label.copyWith(fontSize: 12)),
         ]);
-    Widget link() => Expanded(child: Container(height: 2, margin: const EdgeInsets.symmetric(horizontal: 6), color: AppColors.primary600));
-    Widget media(IconData i, Tone t, String l) => Expanded(
-          child: Container(
-            height: 78,
-            decoration: BoxDecoration(color: t.bg, borderRadius: BorderRadius.circular(14)),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(i, color: t.fg), const SizedBox(height: 4), Text(l, style: AppText.label.copyWith(fontSize: 10, color: t.fg))]),
-          ),
-        );
+    Widget link(bool on) => Expanded(child: Container(height: 2, margin: const EdgeInsets.symmetric(horizontal: 6), color: on ? AppColors.primary600 : AppColors.border));
     Widget via(int i, IconData icon, String l) {
       final on = _via == i;
       return Expanded(
@@ -584,14 +933,21 @@ class _ClaimScreenState extends State<ClaimScreen> {
       );
     }
 
+    final (statusText, statusColor) = switch (p.status) {
+      WarrantyStatus.active => ('الضمان ساري · باقي ${daysWord(p.daysLeft)}', AppColors.success500),
+      WarrantyStatus.expiring => ('الضمان ساري · باقي ${daysWord(p.daysLeft)} فقط', const Color(0xFFB86A04)),
+      WarrantyStatus.expired => ('الضمان منتهي — غالبًا الصيانة بمقابل', AppColors.danger500),
+    };
+    final included = ['الفاتورة', if (p.warrantyImage != null) 'بطاقة الضمان', 'بيانات المنتج', if (hasDetails) 'وصف المشكلة'];
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          TopBar(title: 'طلب ضمان', subtitle: DemoData.washer.name),
+          TopBar(title: 'طلب ضمان', subtitle: p.name),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-            child: Row(children: [step(1, 'المشكلة', true), link(), step(2, 'المرفقات', true), link(), step(3, 'الإرسال', false)]),
+            child: Row(children: [step(1, 'المشكلة', true), link(hasDetails), step(2, 'المرفقات', hasDetails), link(false), step(3, 'الإرسال', false)]),
           ),
           Expanded(
             child: ListView(
@@ -600,12 +956,12 @@ class _ClaimScreenState extends State<ClaimScreen> {
                 AppCard(
                   padding: const EdgeInsets.all(12),
                   child: Row(children: [
-                    ProductTile(icon: DemoData.washer.icon, tone: Tone.warning),
+                    ProductTile(icon: p.icon, tone: p.tone),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(DemoData.washer.name, style: AppText.title.copyWith(fontSize: 14)),
-                        Text('الضمان ساري · باقي 8 أيام', style: AppText.caption.copyWith(fontWeight: FontWeight.w600, color: AppColors.success500)),
+                        Text(p.name, style: AppText.title.copyWith(fontSize: 14)),
+                        Text(statusText, style: AppText.caption.copyWith(fontWeight: FontWeight.w600, color: statusColor)),
                       ]),
                     ),
                   ]),
@@ -616,46 +972,90 @@ class _ClaimScreenState extends State<ClaimScreen> {
                     Text('ما المشكلة في الجهاز؟', style: AppText.title),
                     const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (var i = 0; i < _issues.length; i++)
-                        SelectChip(_issues[i], height: 34, selected: _issue == i, icon: i == 1 ? Icons.volume_up_rounded : null, onTap: () => setState(() => _issue = i)),
+                      for (var i = 0; i < _issues.length; i++) SelectChip(_issues[i], height: 34, selected: _issue == i, icon: _issue == i ? Icons.check_rounded : null, onTap: () => setState(() => _issue = i)),
                     ]),
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
                       child: Column(children: [
-                        TextField(controller: _desc, maxLines: 3, maxLength: 300, onChanged: (_) => setState(() {}), style: AppText.body, decoration: const InputDecoration(border: InputBorder.none, isDense: true, counterText: '')),
+                        TextField(
+                          controller: _desc,
+                          maxLines: 3,
+                          maxLength: 300,
+                          onChanged: (_) => setState(() {}),
+                          style: AppText.body,
+                          decoration: InputDecoration(border: InputBorder.none, isDense: true, counterText: '', hintText: 'اكتب وصفًا مختصرًا: متى بدأت المشكلة؟ وكيف تظهر؟', hintStyle: AppText.body.copyWith(color: AppColors.textTertiary)),
+                        ),
                         Align(alignment: AlignmentDirectional.centerEnd, child: Text('${_desc.text.length} / 300', style: AppText.caption.copyWith(color: AppColors.textTertiary))),
                       ]),
                     ),
                     const SizedBox(height: 12),
-                    Row(children: [
-                      media(Icons.videocam_rounded, Tone.indigo, 'فيديو 0:14'),
-                      const SizedBox(width: 8),
-                      media(Icons.image_rounded, Tone.coral, 'صورة'),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Container(
-                          height: 78,
-                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.primary300, width: 1.5)),
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.add_rounded, color: AppColors.primary600), Text('إضافة', style: AppText.label.copyWith(fontSize: 10, color: AppColors.primary600))]),
+                    SizedBox(
+                      height: 78,
+                      child: ListView(scrollDirection: Axis.horizontal, children: [
+                        for (final img in _images)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: Stack(children: [
+                              GestureDetector(onTap: () => showImageViewer(context, img), child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 78, height: 78, child: AttachmentImage(img)))),
+                              PositionedDirectional(
+                                top: 4,
+                                end: 4,
+                                child: GestureDetector(
+                                  onTap: () => setState(() => _images.remove(img)),
+                                  child: Container(width: 22, height: 22, decoration: BoxDecoration(color: AppColors.textPrimary.withValues(alpha: 0.6), shape: BoxShape.circle), child: const Icon(Icons.close_rounded, size: 14, color: Colors.white)),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () async {
+                            final path = await Device.pickImageWithSheet(context, title: 'صورة للمشكلة');
+                            if (path != null) setState(() => _images.add(path));
+                          },
+                          child: Container(
+                            width: 96,
+                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.primary300, width: 1.5)),
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              const Icon(Icons.add_a_photo_outlined, color: AppColors.primary600),
+                              const SizedBox(height: 4),
+                              Text('إضافة صورة', style: AppText.label.copyWith(fontSize: 10, color: AppColors.primary600)),
+                            ]),
+                          ),
                         ),
-                      ),
-                    ]),
+                      ]),
+                    ),
                   ]),
                 ),
                 const SizedBox(height: 14),
                 AppCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Container(width: 48, height: 56, decoration: BoxDecoration(color: AppColors.danger50, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.picture_as_pdf_rounded, color: AppColors.danger500, size: 28)),
+                      Container(width: 48, height: 56, decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.description_outlined, color: AppColors.primary600, size: 28)),
                       const SizedBox(width: 12),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('ملف الضمان جاهز', style: AppText.title), Text('4 صفحات جاهزة للإرسال للمتجر', style: AppText.caption)])),
-                      const CircleIconButton(Icons.visibility_outlined, size: 38, iconSize: 20, bg: AppColors.bg, bordered: false),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('رسالة الطلب جاهزة', style: AppText.title), Text('فيها كل بيانات الفاتورة والضمان', style: AppText.caption)])),
+                      CircleIconButton(
+                        Icons.visibility_outlined,
+                        size: 38,
+                        iconSize: 20,
+                        bg: AppColors.bg,
+                        bordered: false,
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: AppColors.surface,
+                            title: Text('معاينة الطلب', style: AppText.h3),
+                            content: SingleChildScrollView(child: Text(_message(p), style: AppText.body.copyWith(height: 1.7))),
+                            actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('تمام'))],
+                          ),
+                        ),
+                      ),
                     ]),
                     const SizedBox(height: 12),
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      for (final x in const ['الفاتورة', 'بطاقة الضمان', 'بيانات المنتج', 'وصف المشكلة'])
+                      for (final x in included)
                         Container(
                           height: 26,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -668,11 +1068,11 @@ class _ClaimScreenState extends State<ClaimScreen> {
                 const SizedBox(height: 14),
                 Text('إرسال عبر', style: AppText.title),
                 const SizedBox(height: 10),
-                Row(children: [via(0, Icons.chat_rounded, 'واتساب'), const SizedBox(width: 8), via(1, Icons.mail_outline_rounded, 'البريد'), const SizedBox(width: 8), via(2, Icons.call_outlined, 'اتصال')]),
+                Row(children: [via(0, Icons.chat_rounded, _vias[0]), const SizedBox(width: 8), via(1, Icons.mail_outline_rounded, _vias[1]), const SizedBox(width: 8), via(2, Icons.content_copy_rounded, _vias[2])]),
               ],
             ),
           ),
-          BottomActionBar(child: AppButton('إرسال الطلب للمتجر', icon: Icons.send_rounded, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.tracking))),
+          BottomActionBar(child: AppButton('إرسال الطلب للمتجر', icon: Icons.send_rounded, onPressed: () => _send(p))),
         ]),
       ),
     );
@@ -682,9 +1082,27 @@ class _ClaimScreenState extends State<ClaimScreen> {
 // ─────────────────────────────── متابعة الطلب ───────────────────────────────
 
 class TrackingScreen extends StatelessWidget {
-  const TrackingScreen({super.key});
+  const TrackingScreen({super.key, required this.claimId});
+  final String claimId;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    void home() => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
+    final c = store.claimById(claimId);
+    final p = c == null ? null : store.byId(c.productId);
+    if (c == null || p == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(children: [
+            TopBar(title: 'متابعة الطلب', onBack: home),
+            const Expanded(child: Center(child: EmptyState(icon: Icons.build_circle_outlined, title: 'ما عندك طلبات صيانة', sub: 'افتح أي منتج واضغط «طلب صيانة»'))),
+          ]),
+        ),
+      );
+    }
+
     Widget st(String title, String? time, int state, {bool last = false}) {
       // state: 0 done · 1 now · 2 later
       return IntrinsicHeight(
@@ -720,12 +1138,13 @@ class TrackingScreen extends StatelessWidget {
       );
     }
 
-    void home() => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
+    final hints = ['${relativeDay(c.createdAt)} · ${fmtTime(c.createdAt)}', 'عادة خلال 24 ساعة', 'سلّم الجهاز لمركز الصيانة', 'المدة تختلف حسب العطل', 'استلم جهازك وتأكد منه'];
+    final inTime = dateOnly(c.createdAt).isBefore(p.ends) || dateOnly(c.createdAt) == p.ends;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          TopBar(title: 'متابعة الطلب', subtitle: 'رقم الطلب: DM-2611-0042', onBack: home),
+          TopBar(title: 'متابعة الطلب', subtitle: 'رقم الطلب: ${c.number}', onBack: home),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -734,11 +1153,15 @@ class TrackingScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
                   decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(24), boxShadow: AppShadows.float),
                   child: Column(children: [
-                    Container(width: 64, height: 64, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle), child: const Icon(Icons.send_rounded, color: Colors.white, size: 30)),
+                    Container(width: 64, height: 64, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle), child: Icon(c.done ? Icons.build_circle_rounded : Icons.send_rounded, color: Colors.white, size: 30)),
                     const SizedBox(height: 10),
-                    Text('تم إرسال طلبك للمتجر', style: AppText.h2.copyWith(color: Colors.white)),
+                    Text(c.done ? 'تم إصلاح جهازك 🎉' : 'تم إرسال طلبك للمتجر', style: AppText.h2.copyWith(color: Colors.white)),
                     const SizedBox(height: 4),
-                    Text('أرسلنا ملف الضمان عبر واتساب إلى بيت الأجهزة، وسنخبرك فور تحديث الحالة.', textAlign: TextAlign.center, style: AppText.caption.copyWith(fontSize: 13, height: 21 / 13, color: Colors.white.withValues(alpha: 0.88))),
+                    Text(
+                      c.done ? 'نتمنى إن ${p.name} رجع أحسن من قبل.' : 'أرسلت ملف الضمان عبر ${c.via} إلى ${p.store}. حدّث الحالة هنا أول ما يردّون عليك.',
+                      textAlign: TextAlign.center,
+                      style: AppText.caption.copyWith(fontSize: 13, height: 21 / 13, color: Colors.white.withValues(alpha: 0.88)),
+                    ),
                   ]),
                 ),
                 const SizedBox(height: 14),
@@ -747,26 +1170,36 @@ class TrackingScreen extends StatelessWidget {
                   child: Column(children: [
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(children: [Text('حالة الطلب', style: AppText.title), const Spacer(), const StatusBadge(status: WarrantyStatus.expiring, label: 'بانتظار الرد')]),
+                      child: Row(children: [
+                        Text('حالة الطلب', style: AppText.title),
+                        const Spacer(),
+                        StatusBadge(status: c.done ? WarrantyStatus.active : WarrantyStatus.expiring, label: c.done ? 'مكتمل' : claimStages[c.stage]),
+                      ]),
                     ),
-                    st('تم إرسال الطلب', 'اليوم · 7:15 م', 0),
-                    st('بانتظار رد المتجر', 'عادة خلال 24 ساعة', 1),
-                    st('استلام الجهاز للصيانة', null, 2),
-                    st('قيد الإصلاح', null, 2),
-                    st('تم الإصلاح', null, 2, last: true),
+                    for (var i = 0; i < claimStages.length; i++)
+                      st(claimStages[i], i <= c.stage || i == c.stage + 1 ? hints[i] : null, c.done ? 0 : (i < c.stage ? 0 : i == c.stage ? 1 : 2), last: i == claimStages.length - 1),
+                    if (!c.done) ...[
+                      const SizedBox(height: 12),
+                      AppButton('تحديث الحالة: ${claimStages[c.stage + 1]}', kind: ButtonKind.secondary, icon: Icons.update_rounded, height: 46, onPressed: () => store.advanceClaim(c.id)),
+                    ],
                   ]),
                 ),
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(18)),
+                  decoration: BoxDecoration(color: inTime ? AppColors.primary50 : AppColors.warning50, borderRadius: BorderRadius.circular(18)),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(Icons.verified_user_rounded, color: AppColors.primary600),
+                    Icon(Icons.verified_user_rounded, color: inTime ? AppColors.primary600 : AppColors.warning500),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('طلبك محفوظ كإثبات', style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary800)),
-                        Text('سجلنا تاريخ المطالبة قبل انتهاء الضمان (25 نوفمبر 2026)، فحقك محفوظ حتى لو تأخر رد المتجر.', style: AppText.caption.copyWith(height: 19 / 12, color: AppColors.primary800)),
+                        Text(inTime ? 'طلبك محفوظ كإثبات' : 'الطلب بعد انتهاء الضمان', style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary800)),
+                        Text(
+                          inTime
+                              ? 'سجلنا تاريخ المطالبة (${fmtDate(c.createdAt)}) قبل انتهاء الضمان (${fmtDate(p.ends)})، فحقك محفوظ حتى لو تأخر رد المتجر.'
+                              : 'انتهى الضمان في ${fmtDate(p.ends)}، فالصيانة غالبًا بمقابل. اسأل المتجر عن التكلفة قبل التسليم.',
+                          style: AppText.caption.copyWith(height: 19 / 12, color: AppColors.primary800),
+                        ),
                       ]),
                     ),
                   ]),
@@ -778,7 +1211,7 @@ class TrackingScreen extends StatelessWidget {
             child: Row(children: [
               Expanded(child: AppButton('العودة للرئيسية', onPressed: home)),
               const SizedBox(width: 10),
-              AppButton('التفاصيل', kind: ButtonKind.secondary, expand: false, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.details, arguments: DemoData.washer)),
+              AppButton('التفاصيل', kind: ButtonKind.secondary, expand: false, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.details, arguments: p.id)),
             ]),
           ),
         ]),
@@ -797,12 +1230,39 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   int _tab = 0;
-  bool _allRead = false;
+
+  bool _inTab(AppNotice n) => switch (_tab) {
+        1 => n.kind == NoticeKind.warranty,
+        2 => n.kind == NoticeKind.invoice || n.kind == NoticeKind.report,
+        3 => n.kind == NoticeKind.claim,
+        _ => true,
+      };
+
+  void _open(AppNotice n) {
+    store.markRead([n]);
+    if (n.productId != null) {
+      Navigator.of(context).pushNamed(Routes.details, arguments: n.productId);
+    } else if (n.claimId != null) {
+      Navigator.of(context).pushNamed(Routes.tracking, arguments: n.claimId);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    Widget n(IconData icon, Tone tone, String title, String body, String time, {bool unread = false, VoidCallback? onTap}) {
-      final u = unread && !_allRead;
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final all = store.notices;
+    final list = all.where(_inTab).toList();
+    final unread = store.unreadCount;
+    final t = today;
+    final groups = <String, List<AppNotice>>{};
+    for (final n in list) {
+      final diff = t.difference(dateOnly(n.time)).inDays;
+      groups.putIfAbsent(diff <= 0 ? 'اليوم' : diff < 7 ? 'هذا الأسبوع' : 'أقدم', () => []).add(n);
+    }
+
+    Widget item(AppNotice n) {
+      final u = !store.isRead(n);
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
@@ -812,22 +1272,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           shadowColor: const Color(0x2210201D),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
+            onTap: () => _open(n),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(width: 44, height: 44, decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(14)), child: Icon(icon, size: 22, color: tone.fg)),
+                Container(width: 44, height: 44, decoration: BoxDecoration(color: n.tone.bg, borderRadius: BorderRadius.circular(14)), child: Icon(n.icon, size: 22, color: n.tone.fg)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Expanded(child: Text(title, style: AppText.title.copyWith(fontSize: 14, height: 20 / 14))),
+                      Expanded(child: Text(n.title, style: AppText.title.copyWith(fontSize: 14, height: 20 / 14))),
                       if (u) Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle)),
                     ]),
                     const SizedBox(height: 3),
-                    Text(body, style: AppText.caption.copyWith(height: 19 / 12)),
+                    Text(n.body, style: AppText.caption.copyWith(height: 19 / 12)),
                     const SizedBox(height: 3),
-                    Text(time, style: AppText.caption.copyWith(fontSize: 11, height: 16 / 11, color: AppColors.textTertiary)),
+                    Text(dateOnly(n.time) == t ? fmtTime(n.time) : relativeDay(n.time), style: AppText.caption.copyWith(fontSize: 11, height: 16 / 11, color: AppColors.textTertiary)),
                   ]),
                 ),
               ]),
@@ -836,8 +1296,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
       );
     }
-
-    Widget head(String t) => Padding(padding: const EdgeInsets.fromLTRB(2, 6, 2, 10), child: Text(t, style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w700)));
 
     return Scaffold(
       body: SafeArea(
@@ -849,7 +1307,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               shape: const StadiumBorder(),
               child: InkWell(
                 customBorder: const StadiumBorder(),
-                onTap: () => setState(() => _allRead = true),
+                onTap: unread == 0 ? null : () => store.markRead(all),
                 child: Container(
                   height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -864,30 +1322,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               children: [
-                for (final (i, l) in const [(0, 'الكل'), (1, 'الضمانات'), (2, 'الفواتير'), (3, 'العائلة')]) ...[
-                  SelectChip(l, count: i == 0 ? 6 : null, selected: _tab == i, onTap: () => setState(() => _tab = i)),
+                for (final (i, l) in const [(0, 'الكل'), (1, 'الضمانات'), (2, 'الفواتير'), (3, 'طلبات الصيانة')]) ...[
+                  SelectChip(l, count: i == 0 && unread > 0 ? unread : null, selected: _tab == i, onTap: () => setState(() => _tab = i)),
                   const SizedBox(width: 8),
                 ],
               ],
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              children: [
-                head('اليوم'),
-                if (_tab == 0 || _tab == 1)
-                  n(Icons.schedule_rounded, Tone.warning, 'ضمان الغسالة ينتهي بعد 8 أيام', 'غسالة أوتوماتيك 9 كيلو · بيت الأجهزة — راجع الجهاز واطلب الصيانة قبل انتهاء الضمان.', '9:00 ص',
-                      unread: true, onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: DemoData.washer)),
-                if (_tab == 0 || _tab == 1)
-                  n(Icons.assignment_return_rounded, Tone.indigo, 'باقي 5 أيام على مهلة الاسترجاع', 'سماعة لاسلكية · عالم التقنية — إذا ما ناسبتك تقدر ترجعها قبل 22 نوفمبر.', '10:30 ص', unread: true),
-                head('هذا الأسبوع'),
-                if (_tab == 0 || _tab == 2) n(Icons.receipt_long_rounded, Tone.primary, 'تم حفظ فاتورة جديدة', 'جوال ذكي 256 جيجا · 3,799 ر.س — الضمان سنتان حتى نوفمبر 2028.', 'أمس'),
-                if (_tab == 0 || _tab == 3) n(Icons.family_restroom_rounded, Tone.coral, 'سارة أضافت فاتورة للعائلة', 'فرن كهربائي · بيت الأجهزة — أصبحت متاحة لكل أفراد العائلة.', 'الأحد'),
-                if (_tab == 0 || _tab == 2) n(Icons.insights_rounded, Tone.sky, 'تقرير أكتوبر جاهز', 'صرفت 2,050 ر.س في أكتوبر، أقل بـ 18% من سبتمبر.', 'السبت'),
-                if (_tab == 0) n(Icons.cloud_done_rounded, Tone.primary, 'تم النسخ الاحتياطي', '17 فاتورة محفوظة في السحابة بأمان.', 'السبت'),
-              ],
-            ),
+            child: list.isEmpty
+                ? const Center(child: EmptyState(icon: Icons.notifications_none_rounded, title: 'ما فيه إشعارات هنا', sub: 'بننبهك قبل انتهاء أي ضمان أو مهلة استرجاع'))
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                    children: [
+                      for (final e in groups.entries) ...[
+                        Padding(padding: const EdgeInsets.fromLTRB(2, 6, 2, 10), child: Text(e.key, style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w700))),
+                        for (final n in e.value) item(n),
+                      ],
+                    ],
+                  ),
           ),
         ]),
       ),

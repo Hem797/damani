@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../data/demo_data.dart';
+import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
@@ -26,7 +26,9 @@ class _SplashScreenState extends State<SplashScreen> {
 
   void _next() {
     // ننتقل فقط إذا كانت شاشة البداية هي الظاهرة (مثلًا لا ننتقل لو فُتح رابط مباشر لشاشة أخرى)
-    if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pushReplacementNamed(Routes.onboarding);
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.of(context).pushReplacementNamed(store.loggedIn ? Routes.home : store.onboarded ? Routes.login : Routes.onboarding);
+    }
   }
 
   @override
@@ -134,7 +136,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ('اعرف وين تروح فلوسك', 'إحصائيات واضحة لمصروفك حسب الشهر والفئة والمتجر، والضريبة اللي دفعتها خلال السنة.'),
   ];
 
-  void _login() => Navigator.of(context).pushReplacementNamed(Routes.login);
+  void _login() {
+    store.finishOnboarding();
+    Navigator.of(context).pushReplacementNamed(Routes.login);
+  }
 
   @override
   void dispose() {

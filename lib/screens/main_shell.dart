@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../data/demo_data.dart';
+import '../data/device.dart';
+import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
 
 /// الهيكل الرئيسي: أربعة أقسام + زر إضافة في المنتصف.
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, this.initialTab = 0, this.openAddSheet = false, this.showAddedSnack = false});
+  const MainShell({super.key, this.initialTab = 0, this.openAddSheet = false, this.addedProductId});
   final int initialTab;
   final bool openAddSheet;
-  final bool showAddedSnack;
+
+  /// إذا وصلنا من شاشة «تم الحفظ» نعرض رسالة مع زر لفتح الفاتورة.
+  final String? addedProductId;
   @override
   State<MainShell> createState() => _MainShellState();
 }
@@ -24,14 +28,16 @@ class _MainShellState extends State<MainShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.openAddSheet) showAddInvoiceSheet(context);
-      if (widget.showAddedSnack) {
+      final id = widget.addedProductId;
+      if (id != null) {
+        final reminders = store.byId(id)?.reminders.isNotEmpty ?? false;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: const Row(children: [
-            Icon(Icons.check_circle_rounded, color: Color(0xFF5EE6A0), size: 22),
-            SizedBox(width: 10),
-            Expanded(child: Text('تم حفظ الفاتورة وجدولة التنبيهات')),
+          content: Row(children: [
+            const Icon(Icons.check_circle_rounded, color: Color(0xFF5EE6A0), size: 22),
+            const SizedBox(width: 10),
+            Expanded(child: Text(reminders ? 'تم حفظ الفاتورة وجدولة التنبيهات' : 'تم حفظ الفاتورة')),
           ]),
-          action: SnackBarAction(label: 'عرض', textColor: const Color(0xFF5EE6A0), onPressed: () => Navigator.of(context).pushNamed(Routes.detailsNew)),
+          action: SnackBarAction(label: 'عرض', textColor: const Color(0xFF5EE6A0), onPressed: () => Navigator.of(context).pushNamed(Routes.details, arguments: id)),
           margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         ));
       }
@@ -42,7 +48,7 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) => Scaffold(
         extendBody: true,
         body: IndexedStack(index: _tab, children: [
-          HomeTab(onTab: (i) => setState(() => _tab = i), justAdded: widget.showAddedSnack),
+          HomeTab(onTab: (i) => setState(() => _tab = i)),
           const InvoicesTab(),
           const StatsTab(),
           const ProfileTab(),
@@ -101,18 +107,17 @@ class _BottomNav extends StatelessWidget {
         ),
         Positioned(
           top: 0,
-          child: GestureDetector(
-            onTap: onAdd,
-            child: Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: AppColors.buttonGradient,
-                shape: BoxShape.circle,
-                boxShadow: AppShadows.float,
-                border: Border.all(color: Colors.white, width: 4),
+          child: Semantics(
+            button: true,
+            label: 'إضافة فاتورة',
+            child: GestureDetector(
+              onTap: onAdd,
+              child: Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(gradient: AppColors.buttonGradient, shape: BoxShape.circle, boxShadow: AppShadows.float, border: Border.all(color: Colors.white, width: 4)),
+                child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
               ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
             ),
           ),
         ),
@@ -121,7 +126,25 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────── قائمة إضافة فاتورة ───────────────────────────────
+// ─────────────────────────────── طرق إضافة فاتورة ───────────────────────────────
+
+enum AddMethod { qr, photo, upload, manual }
+
+/// يبدأ إضافة فاتورة بالطريقة المختارة.
+Future<void> startAdd(BuildContext context, AddMethod m) async {
+  final nav = Navigator.of(context);
+  switch (m) {
+    case AddMethod.qr:
+      nav.pushNamed(Routes.scan);
+    case AddMethod.manual:
+      nav.pushNamed(Routes.invoiceForm);
+    case AddMethod.photo:
+    case AddMethod.upload:
+      final path = await Device.pickImage(m == AddMethod.photo ? ImageSource.camera : ImageSource.gallery);
+      if (path == null) return;
+      nav.pushNamed(Routes.invoiceForm, arguments: InvoiceDraft(image: path, date: DateTime.now()));
+  }
+}
 
 Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<void>(
       context: context,
@@ -129,19 +152,17 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
       backgroundColor: Colors.transparent,
       barrierColor: const Color(0x8C081815),
       builder: (ctx) {
-        void go() {
-          Navigator.of(ctx).pop();
-          Navigator.of(context).pushNamed(Routes.scan);
-        }
-
-        Widget opt(IconData icon, String title, String sub, {String? badge, bool primary = false}) => Padding(
+        Widget opt(AddMethod m, IconData icon, String title, String sub, {String? badge, bool primary = false}) => Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Material(
                 color: primary ? AppColors.primary50 : AppColors.surface,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: primary ? AppColors.primary200 : AppColors.border)),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
-                  onTap: go,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    startAdd(context, m);
+                  },
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(children: [
@@ -191,106 +212,142 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
               CircleIconButton(Icons.close_rounded, size: 38, iconSize: 20, bg: AppColors.bg, bordered: false, onTap: () => Navigator.of(ctx).pop()),
             ]),
             const SizedBox(height: 14),
-            opt(Icons.qr_code_scanner_rounded, 'مسح رمز QR', 'تعبئة تلقائية لبيانات الفاتورة الضريبية', badge: 'الأسرع', primary: true),
-            opt(Icons.photo_camera_outlined, 'تصوير الفاتورة', 'نحفظ نسخة واضحة ونقرأ المبلغ والتاريخ'),
-            opt(Icons.upload_file_outlined, 'رفع ملف PDF أو صورة', 'فواتير المتاجر الإلكترونية والبريد'),
-            opt(Icons.edit_note_rounded, 'إدخال يدوي', 'أدخل البيانات بنفسك خلال دقيقة'),
+            opt(AddMethod.qr, Icons.qr_code_scanner_rounded, 'مسح رمز QR', 'تعبئة تلقائية لبيانات الفاتورة الضريبية', badge: 'الأسرع', primary: true),
+            opt(AddMethod.photo, Icons.photo_camera_outlined, 'تصوير الفاتورة', 'نحفظ نسخة واضحة مع بيانات الفاتورة'),
+            opt(AddMethod.upload, Icons.upload_file_outlined, 'رفع صورة الفاتورة', 'من المعرض أو لقطة شاشة لفاتورة إلكترونية'),
+            opt(AddMethod.manual, Icons.edit_note_rounded, 'إدخال يدوي', 'أدخل البيانات بنفسك خلال دقيقة'),
           ]),
         );
       },
     );
 
+/// حالة فارغة لطيفة.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, this.sub, this.action, this.onAction});
+  final IconData icon;
+  final String title;
+  final String? sub, action;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+        child: Column(children: [
+          Container(width: 72, height: 72, decoration: const BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle), child: Icon(icon, size: 34, color: AppColors.primary500)),
+          const SizedBox(height: 12),
+          Text(title, style: AppText.title, textAlign: TextAlign.center),
+          if (sub != null) Text(sub!, style: AppText.caption, textAlign: TextAlign.center),
+          if (action != null) ...[const SizedBox(height: 14), AppButton(action!, expand: false, icon: Icons.add_rounded, onPressed: onAction)],
+        ]),
+      );
+}
+
 // ─────────────────────────────── الرئيسية ───────────────────────────────
 
 class HomeTab extends StatelessWidget {
-  const HomeTab({super.key, required this.onTab, this.justAdded = false});
+  const HomeTab({super.key, required this.onTab});
   final ValueChanged<int> onTab;
-  final bool justAdded;
 
   @override
-  Widget build(BuildContext context) {
-    final recent = [if (justAdded) DemoData.monitor, ...DemoData.recent];
-    return SafeArea(
-      bottom: false,
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Row(children: [
-            Container(
-              width: 46,
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.primary100, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-              child: Text('ع', style: AppText.h2.copyWith(color: AppColors.primary700)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('مساء الخير،', style: AppText.caption),
-                Text(DemoData.userName, style: AppText.h3),
-              ]),
-            ),
-            CircleIconButton(Icons.search_rounded, onTap: () => onTab(1)),
-            const SizedBox(width: 10),
-            CircleIconButton(Icons.notifications_none_rounded, badge: 3, onTap: () => Navigator.of(context).pushNamed(Routes.notifications)),
-          ]),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
-            children: [
-              const _SummaryCard(),
-              const SizedBox(height: 22),
-              Row(children: [
-                _quick(context, Icons.qr_code_scanner_rounded, 'مسح QR', primary: true, onTap: () => Navigator.of(context).pushNamed(Routes.scan)),
-                _quick(context, Icons.photo_camera_outlined, 'تصوير', onTap: () => Navigator.of(context).pushNamed(Routes.scan)),
-                _quick(context, Icons.upload_file_outlined, 'رفع ملف', onTap: () => showAddInvoiceSheet(context)),
-                _quick(context, Icons.edit_note_rounded, 'إدخال يدوي', onTap: () => showAddInvoiceSheet(context)),
-              ]),
-              const SizedBox(height: 22),
-              SectionHeader('تنتهي قريبًا', action: 'عرض الكل', onAction: () => onTab(1)),
-              const SizedBox(height: 12),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: _ExpiringCard(DemoData.washer, onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: DemoData.washer))),
-                const SizedBox(width: 12),
-                Expanded(child: _ExpiringCard(DemoData.ac, onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: DemoData.ac))),
-              ]),
-              const SizedBox(height: 22),
-              SectionHeader('آخر الفواتير', action: 'عرض الكل', onAction: () => onTab(1)),
-              const SizedBox(height: 12),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(children: [
-                  for (var i = 0; i < recent.length; i++)
-                    InvoiceRow(
-                      recent[i],
-                      last: i == recent.length - 1,
-                      onTap: () => recent[i].id == 'monitor'
-                          ? Navigator.of(context).pushNamed(Routes.detailsNew)
-                          : Navigator.of(context).pushNamed(Routes.details, arguments: recent[i]),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final recent = store.recent;
+          final expiring = store.expiringSoon.take(2).toList();
+          final unread = store.unreadCount;
+          return SafeArea(
+            bottom: false,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Row(children: [
+                  GestureDetector(
+                    onTap: () => onTab(3),
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: AppColors.primary100, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                      child: Text(store.initial, style: AppText.h2.copyWith(color: AppColors.primary700)),
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(DateTime.now().hour < 12 ? 'صباح الخير،' : 'مساء الخير،', style: AppText.caption),
+                      Text(store.displayName, style: AppText.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ]),
+                  ),
+                  CircleIconButton(Icons.search_rounded, onTap: () => onTab(1)),
+                  const SizedBox(width: 10),
+                  CircleIconButton(Icons.notifications_none_rounded, badge: unread == 0 ? null : unread, onTap: () => Navigator.of(context).pushNamed(Routes.notifications)),
                 ]),
               ),
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
+                  children: [
+                    const _SummaryCard(),
+                    const SizedBox(height: 22),
+                    Row(children: [
+                      _quick(Icons.qr_code_scanner_rounded, 'مسح QR', primary: true, onTap: () => startAdd(context, AddMethod.qr)),
+                      _quick(Icons.photo_camera_outlined, 'تصوير', onTap: () => startAdd(context, AddMethod.photo)),
+                      _quick(Icons.upload_file_outlined, 'رفع صورة', onTap: () => startAdd(context, AddMethod.upload)),
+                      _quick(Icons.edit_note_rounded, 'إدخال يدوي', onTap: () => startAdd(context, AddMethod.manual)),
+                    ]),
+                    const SizedBox(height: 22),
+                    if (expiring.isNotEmpty) ...[
+                      SectionHeader('تنتهي قريبًا', action: 'عرض الكل', onAction: () => onTab(1)),
+                      const SizedBox(height: 12),
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (var i = 0; i < expiring.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 12),
+                          Expanded(child: _ExpiringCard(expiring[i], onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: expiring[i].id))),
+                        ],
+                      ]),
+                      const SizedBox(height: 22),
+                    ],
+                    SectionHeader('آخر الفواتير', action: recent.isEmpty ? null : 'عرض الكل', onAction: () => onTab(1)),
+                    const SizedBox(height: 12),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: recent.isEmpty
+                          ? EmptyState(
+                              icon: Icons.receipt_long_outlined,
+                              title: 'ما أضفت أي فاتورة للحين',
+                              sub: 'امسح رمز QR في فاتورتك وخلها محفوظة هنا',
+                              action: 'إضافة فاتورة',
+                              onAction: () => showAddInvoiceSheet(context),
+                            )
+                          : Column(children: [
+                              for (var i = 0; i < recent.length; i++)
+                                InvoiceRow(recent[i], last: i == recent.length - 1, onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: recent[i].id)),
+                            ]),
+                    ),
+                  ],
+                ),
+              ),
+            ]),
+          );
+        },
+      );
 
-  Widget _quick(BuildContext context, IconData icon, String label, {bool primary = false, VoidCallback? onTap}) => Expanded(
-        child: GestureDetector(
-          onTap: onTap,
-          child: Column(children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(color: primary ? AppColors.primary600 : AppColors.surface, borderRadius: BorderRadius.circular(20), boxShadow: primary ? AppShadows.float : AppShadows.card),
-              child: Icon(icon, size: 26, color: primary ? Colors.white : AppColors.primary600),
-            ),
-            const SizedBox(height: 8),
-            Text(label, style: AppText.label.copyWith(fontSize: 12)),
-          ]),
+  Widget _quick(IconData icon, String label, {bool primary = false, VoidCallback? onTap}) => Expanded(
+        child: Semantics(
+          button: true,
+          label: label,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Column(children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(color: primary ? AppColors.primary600 : AppColors.surface, borderRadius: BorderRadius.circular(20), boxShadow: primary ? AppShadows.float : AppShadows.card),
+                child: Icon(icon, size: 26, color: primary ? Colors.white : AppColors.primary600),
+              ),
+              const SizedBox(height: 8),
+              Text(label, style: AppText.label.copyWith(fontSize: 12)),
+            ]),
+          ),
         ),
       );
 }
@@ -299,12 +356,13 @@ class _SummaryCard extends StatelessWidget {
   const _SummaryCard();
   @override
   Widget build(BuildContext context) {
-    Widget stat(String n, String l, Color dot) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Widget stat(int n, String l, Color dot) => Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
           const SizedBox(width: 6),
-          Text.rich(TextSpan(children: [TextSpan(text: n, style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: ' $l')]), style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white)),
+          Text.rich(TextSpan(children: [TextSpan(text: '$n', style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: ' $l')]), style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white)),
         ]);
     Widget sep() => Container(width: 1, height: 18, color: Colors.white.withValues(alpha: 0.25));
+    final n = store.underWarranty;
     return Container(
       height: 176,
       clipBehavior: Clip.antiAlias,
@@ -325,21 +383,26 @@ class _SummaryCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(13)),
-                child: Text('14 منتج', style: AppText.label.copyWith(color: Colors.white)),
+                child: Text(n == 1 ? 'منتج واحد' : '$n منتج', style: AppText.label.copyWith(color: Colors.white)),
               ),
             ]),
-            const Money(18345, size: 34, color: Colors.white, currencySize: 16),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: store.underWarrantyValue),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, __) => Money(v, size: 34, color: Colors.white, currencySize: 16),
+            ),
             const Spacer(),
             Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                stat('11', 'ساري', const Color(0xFF5EE6A0)),
+                stat(store.count(WarrantyStatus.active), 'ساري', const Color(0xFF5EE6A0)),
                 sep(),
-                stat('2', 'ينتهي قريبًا', AppColors.gold500),
+                stat(store.count(WarrantyStatus.expiring), 'ينتهي قريبًا', AppColors.gold500),
                 sep(),
-                stat('1', 'منتهي', const Color(0xFFFF8A8E)),
+                stat(store.count(WarrantyStatus.expired), 'منتهي', const Color(0xFFFF8A8E)),
               ]),
             ),
           ]),
@@ -355,7 +418,7 @@ class _ExpiringCard extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    final left = p.daysLeft ?? 0;
+    final left = p.daysLeft;
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
@@ -363,21 +426,23 @@ class _ExpiringCard extends StatelessWidget {
         Row(children: [
           ProductTile(icon: p.icon, tone: Tone.warning, size: 40),
           const Spacer(),
-          StatusBadge(status: WarrantyStatus.expiring, label: '$left ${left > 10 ? 'يومًا' : 'أيام'}'),
+          StatusBadge(status: WarrantyStatus.expiring, label: left == 0 ? 'اليوم' : daysWord(left)),
         ]),
         const SizedBox(height: 10),
         Text(p.name, style: AppText.title.copyWith(fontSize: 13, height: 20 / 13), maxLines: 1, overflow: TextOverflow.ellipsis),
-        Text(p.store, style: AppText.caption),
+        Text(p.store, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 10),
-        ProgressLine(value: left < 10 ? 0.97 : 0.93, color: AppColors.warning500, track: AppColors.warning50),
+        ProgressLine(value: (1 - left / p.totalDays).clamp(0.0, 1.0), color: AppColors.warning500, track: AppColors.warning50),
         const SizedBox(height: 6),
-        Text('ينتهي ${p.ends?.replaceAll(' 2026', '') ?? ''}', style: AppText.caption.copyWith(fontSize: 11, height: 16 / 11, color: AppColors.textTertiary)),
+        Text('ينتهي ${fmtDateShort(p.ends)}', style: AppText.caption.copyWith(fontSize: 11, height: 16 / 11, color: AppColors.textTertiary)),
       ]),
     );
   }
 }
 
 // ─────────────────────────────── فواتيري ───────────────────────────────
+
+enum _Sort { newest, oldest, priceHigh, endingSoon }
 
 class InvoicesTab extends StatefulWidget {
   const InvoicesTab({super.key});
@@ -388,6 +453,8 @@ class InvoicesTab extends StatefulWidget {
 class _InvoicesTabState extends State<InvoicesTab> {
   int _filter = 0; // 0 الكل · 1 ساري · 2 قريب · 3 منتهي
   String _q = '';
+  String? _category;
+  _Sort _sort = _Sort.newest;
 
   bool _match(Product p) {
     final okFilter = switch (_filter) {
@@ -396,111 +463,163 @@ class _InvoicesTabState extends State<InvoicesTab> {
       3 => p.status == WarrantyStatus.expired,
       _ => true,
     };
-    return okFilter && (_q.isEmpty || p.name.contains(_q) || p.store.contains(_q));
+    final q = _q;
+    final okQ = q.isEmpty || [p.name, p.store, p.category, p.serial ?? '', p.invoiceNo ?? ''].any((s) => s.toLowerCase().contains(q.toLowerCase()));
+    return okFilter && okQ && (_category == null || p.category == _category);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final groups = <String, List<Product>>{};
-    for (final p in DemoData.all.where(_match)) {
-      groups.putIfAbsent(p.month ?? '', () => []).add(p);
-    }
-    const totals = {'نوفمبر 2026': 4248.0, 'أكتوبر 2026': 2050.0};
-    return SafeArea(
-      bottom: false,
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('فواتيري', style: AppText.h1),
-                Text('17 فاتورة · 14 منتج تحت الضمان', style: AppText.caption),
-              ]),
-            ),
-            const CircleIconButton(Icons.swap_vert_rounded),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-          child: Column(children: [
-            Container(
-              height: 50,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
-              child: Row(children: [
-                const Icon(Icons.search_rounded, color: AppColors.textTertiary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    onChanged: (v) => setState(() => _q = v.trim()),
-                    style: AppText.body,
-                    decoration: InputDecoration(border: InputBorder.none, isDense: true, hintText: 'ابحث باسم المنتج أو المتجر', hintStyle: AppText.body.copyWith(color: AppColors.textTertiary)),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final items = store.products.where(_match).toList();
+          switch (_sort) {
+            case _Sort.newest:
+              items.sort((a, b) => b.purchased.compareTo(a.purchased));
+            case _Sort.oldest:
+              items.sort((a, b) => a.purchased.compareTo(b.purchased));
+            case _Sort.priceHigh:
+              items.sort((a, b) => b.price.compareTo(a.price));
+            case _Sort.endingSoon:
+              items.sort((a, b) => a.ends.compareTo(b.ends));
+          }
+          final byDate = _sort == _Sort.newest || _sort == _Sort.oldest;
+          final groups = <String, List<Product>>{};
+          final attention = items.where((p) => p.status == WarrantyStatus.expiring).toList();
+          if (byDate && attention.isNotEmpty && _filter != 2) groups['attention'] = attention;
+          for (final p in items) {
+            if (byDate && groups.containsKey('attention') && p.status == WarrantyStatus.expiring) continue;
+            groups.putIfAbsent(byDate ? p.monthLabel : '', () => []).add(p);
+          }
+          final all = store.products;
+          final expiringCount = store.count(WarrantyStatus.expiring);
+          return SafeArea(
+            bottom: false,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('فواتيري', style: AppText.h1),
+                      Text('${all.length} فاتورة · ${store.underWarranty} منتج تحت الضمان', style: AppText.caption),
+                    ]),
                   ),
+                  PopupMenuButton<_Sort>(
+                    tooltip: 'ترتيب',
+                    initialValue: _sort,
+                    onSelected: (v) => setState(() => _sort = v),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    itemBuilder: (_) => [
+                      for (final (v, l) in const [(_Sort.newest, 'الأحدث أولًا'), (_Sort.oldest, 'الأقدم أولًا'), (_Sort.priceHigh, 'الأعلى سعرًا'), (_Sort.endingSoon, 'الأقرب انتهاءً')])
+                        PopupMenuItem(value: v, child: Row(children: [Icon(v == _sort ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: AppColors.primary600), const SizedBox(width: 10), Text(l, style: AppText.bodyMedium)])),
+                    ],
+                    child: const IgnorePointer(child: CircleIconButton(Icons.swap_vert_rounded)),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+                child: Column(children: [
+                  Container(
+                    height: 50,
+                    padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
+                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
+                    child: Row(children: [
+                      const Icon(Icons.search_rounded, color: AppColors.textTertiary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          onChanged: (v) => setState(() => _q = v.trim()),
+                          style: AppText.body,
+                          decoration: InputDecoration(border: InputBorder.none, isDense: true, hintText: 'ابحث باسم المنتج أو المتجر', hintStyle: AppText.body.copyWith(color: AppColors.textTertiary)),
+                        ),
+                      ),
+                      Container(width: 1, height: 22, color: AppColors.border),
+                      PopupMenuButton<String?>(
+                        tooltip: 'الفئة',
+                        onSelected: (v) => setState(() => _category = v == '' ? null : v),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        itemBuilder: (_) => [
+                          for (final c in ['', ...categories])
+                            PopupMenuItem(
+                              value: c,
+                              child: Row(children: [
+                                Icon((_category ?? '') == c ? Icons.check_circle_rounded : Icons.circle_outlined, size: 18, color: AppColors.primary600),
+                                const SizedBox(width: 10),
+                                Text(c.isEmpty ? 'كل الفئات' : c, style: AppText.bodyMedium),
+                              ]),
+                            ),
+                        ],
+                        icon: Badge(isLabelVisible: _category != null, smallSize: 8, backgroundColor: AppColors.gold500, child: const Icon(Icons.tune_rounded, color: AppColors.primary600)),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    for (final (i, l, c) in [
+                      (0, 'الكل', all.length),
+                      (1, 'ساري', store.count(WarrantyStatus.active)),
+                      (2, 'قريب', expiringCount),
+                      (3, 'منتهي', store.count(WarrantyStatus.expired)),
+                    ]) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Expanded(child: SelectChip(l, count: c, selected: _filter == i, expand: true, onTap: () => setState(() => _filter = i))),
+                    ],
+                  ]),
+                ]),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 130),
+                  children: [
+                    if (groups.containsKey('attention')) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(color: AppColors.warning50, borderRadius: BorderRadius.circular(16)),
+                        child: Row(children: [
+                          const Icon(Icons.notification_important_rounded, color: AppColors.warning500),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              attention.length == 1 ? 'منتج واحد ينتهي ضمانه خلال 30 يومًا' : attention.length == 2 ? 'منتجان ينتهي ضمانهما خلال 30 يومًا' : '${attention.length} منتجات ينتهي ضمانها خلال 30 يومًا',
+                              style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: const Color(0xFF9A5B05)),
+                            ),
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (groups.isEmpty)
+                      all.isEmpty
+                          ? EmptyState(icon: Icons.receipt_long_outlined, title: 'ما عندك فواتير للحين', sub: 'أول فاتورة تضيفها بتظهر هنا', action: 'إضافة فاتورة', onAction: () => showAddInvoiceSheet(context))
+                          : const EmptyState(icon: Icons.search_off_rounded, title: 'ما فيه فواتير تطابق البحث', sub: 'جرّب كلمة ثانية أو غيّر الفلتر'),
+                    for (final e in groups.entries) ...[
+                      if (e.key.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+                          child: Row(children: [
+                            Text(e.key == 'attention' ? 'يحتاج انتباهك' : e.key, style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600)),
+                            const Spacer(),
+                            if (e.key != 'attention') Money(e.value.fold(0.0, (s, p) => s + p.price), size: 12, weight: FontWeight.w600, color: AppColors.textSecondary, currencySize: 10),
+                          ]),
+                        ),
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(children: [
+                          for (var i = 0; i < e.value.length; i++)
+                            InvoiceRow(e.value[i], last: i == e.value.length - 1, onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: e.value[i].id)),
+                        ]),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
                 ),
-                Container(width: 1, height: 22, color: AppColors.border),
-                const SizedBox(width: 10),
-                const Icon(Icons.tune_rounded, color: AppColors.primary600),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            Row(children: [
-              for (final (i, l, c) in const [(0, 'الكل', 17), (1, 'ساري', 11), (2, 'قريب', 2), (3, 'منتهي', 1)]) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(child: SelectChip(l, count: c, selected: _filter == i, expand: true, onTap: () => setState(() => _filter = i))),
-              ],
+              ),
             ]),
-          ]),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 130),
-            children: [
-              if (groups.containsKey('attention')) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(color: AppColors.warning50, borderRadius: BorderRadius.circular(16)),
-                  child: Row(children: [
-                    const Icon(Icons.notification_important_rounded, color: AppColors.warning500),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text('منتجان ينتهي ضمانهما خلال أقل من 3 أسابيع', style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: const Color(0xFF9A5B05)))),
-                  ]),
-                ),
-                const SizedBox(height: 10),
-              ],
-              if (groups.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 60),
-                  child: Column(children: [
-                    const Icon(Icons.receipt_long_outlined, size: 56, color: AppColors.primary200),
-                    const SizedBox(height: 10),
-                    Text('ما فيه فواتير تطابق البحث', style: AppText.title.copyWith(color: AppColors.textSecondary)),
-                  ]),
-                ),
-              for (final e in groups.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
-                  child: Row(children: [
-                    Text(e.key == 'attention' ? 'يحتاج انتباهك' : e.key, style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600)),
-                    const Spacer(),
-                    if (totals[e.key] != null) Money(totals[e.key]!, size: 12, weight: FontWeight.w600, color: AppColors.textSecondary, currencySize: 10),
-                  ]),
-                ),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(children: [
-                    for (var i = 0; i < e.value.length; i++)
-                      InvoiceRow(e.value[i], last: i == e.value.length - 1, onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: e.value[i])),
-                  ]),
-                ),
-                const SizedBox(height: 10),
-              ],
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
+          );
+        },
+      );
 }
 
 // ─────────────────────────────── الإحصائيات ───────────────────────────────
@@ -513,169 +632,232 @@ class StatsTab extends StatefulWidget {
 
 class _StatsTabState extends State<StatsTab> {
   bool _yearly = true;
+  int _year = today.year;
+  int _month = today.month;
+
+  String _compare(double now, double before, String label) {
+    if (before <= 0) return '';
+    final d = ((now - before) / before * 100).round();
+    if (d.abs() > 400) return '';
+    return '${d.abs()}% ${d >= 0 ? 'أكثر من' : 'أقل من'} $label';
+  }
 
   @override
-  Widget build(BuildContext context) {
-    const maxV = 5400.0, chartH = 118.0;
-    final months = DemoData.months;
-    return SafeArea(
-      bottom: false,
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('الإحصائيات', style: AppText.h1),
-                Text('ملخص مشترياتك وضماناتك', style: AppText.caption),
-              ]),
-            ),
-            Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: AppColors.border)),
-              child: Row(children: [Text('2026', style: AppText.title.copyWith(fontSize: 13)), const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
-            ),
-          ]),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 130),
-            children: [
-              Container(
-                height: 44,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final months = store.monthly(_year);
+          final shown = _year == today.year ? today.month : 12;
+          final maxV = months.take(shown).fold(1.0, (m, v) => v > m ? v : m);
+          const chartH = 118.0;
+          final items = _yearly ? store.inYear(_year).toList() : store.inMonth(_year, _month).toList();
+          final total = items.fold(0.0, (s, p) => s + p.price);
+          final vat = items.fold(0.0, (s, p) => s + p.vatAmount);
+          final prevMonth = DateTime(_year, _month - 1);
+          final compare = _yearly
+              ? _compare(total, store.totalYear(_year - 1), '${_year - 1}')
+              : _compare(total, store.totalMonth(prevMonth.year, prevMonth.month), arMonths[prevMonth.month - 1]);
+          final up = compare.contains('أكثر');
+          final cats = store.categoryShare(items);
+          final stores = store.topStores(items);
+          final period = _yearly ? '$_year' : '${arMonths[_month - 1]} $_year';
+          return SafeArea(
+            bottom: false,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
                 child: Row(children: [
-                  for (final (i, l) in const [(0, 'شهري'), (1, 'سنوي')])
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _yearly = i == 1),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: (i == 1) == _yearly ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-                          child: Text(l, style: AppText.captionMedium.copyWith(fontSize: 13, fontWeight: (i == 1) == _yearly ? FontWeight.w700 : FontWeight.w500, color: (i == 1) == _yearly ? Colors.white : AppColors.textSecondary)),
-                        ),
-                      ),
-                    ),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              AppCard(
-                child: Column(children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(_yearly ? 'إجمالي المشتريات في 2026' : 'مشتريات نوفمبر 2026', style: AppText.caption),
-                        Money(_yearly ? DemoData.yearTotal : 5397, size: 28, currencySize: 13),
-                      ]),
-                    ),
-                    Container(
-                      height: 28,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(color: AppColors.success50, borderRadius: BorderRadius.circular(14)),
-                      child: Row(children: [
-                        const Icon(Icons.trending_up_rounded, size: 16, color: AppColors.success500),
-                        const SizedBox(width: 2),
-                        Text(_yearly ? '12% عن 2025' : '18% عن أكتوبر', style: AppText.label.copyWith(fontWeight: FontWeight.w700, color: AppColors.success500)),
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: chartH + 22,
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      for (var i = 0; i < months.length; i++)
-                        Expanded(
-                          child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: months[i].$2 / maxV * chartH),
-                              duration: Duration(milliseconds: 500 + i * 40),
-                              curve: Curves.easeOutCubic,
-                              builder: (_, h, __) => Container(
-                                width: 16,
-                                height: h < 8 ? 8 : h,
-                                decoration: BoxDecoration(
-                                  gradient: i == months.length - 1 ? AppColors.buttonGradient : null,
-                                  color: i == months.length - 1 ? null : AppColors.primary100,
-                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(3)),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(months[i].$1, style: AppText.label.copyWith(fontSize: 9, height: 12 / 9, fontWeight: i == months.length - 1 ? FontWeight.w700 : FontWeight.w500, color: i == months.length - 1 ? AppColors.primary700 : AppColors.textTertiary)),
-                          ]),
-                        ),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('الإحصائيات', style: AppText.h1),
+                      Text('ملخص مشترياتك وضماناتك', style: AppText.caption),
                     ]),
                   ),
-                  const SizedBox(height: 14),
-                  Row(children: [
-                    Expanded(child: _kpi(Icons.account_balance_outlined, 'الضريبة المدفوعة', const Money(DemoData.vatPaid, size: 16, color: Color(0xFF5C3D00)), AppColors.gold100, AppColors.gold700)),
-                    const SizedBox(width: 8),
-                    Expanded(child: _kpi(Icons.receipt_long_outlined, 'عدد الفواتير', Text('17 فاتورة', style: AppText.title.copyWith(fontSize: 16, color: AppColors.primary800)), AppColors.primary50, AppColors.primary700)),
-                  ]),
+                  PopupMenuButton<int>(
+                    tooltip: 'السنة',
+                    onSelected: (y) => setState(() {
+                      _year = y;
+                      _month = y == today.year ? today.month : 12;
+                    }),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    itemBuilder: (_) => [for (final y in store.years) PopupMenuItem(value: y, child: Text('$y', style: AppText.bodyMedium))],
+                    child: Container(
+                      height: 40,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: AppColors.border)),
+                      child: Row(children: [Text('$_year', style: AppText.title.copyWith(fontSize: 13)), const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
+                    ),
+                  ),
                 ]),
               ),
-              const SizedBox(height: 14),
-              AppCard(
-                child: Column(children: [
-                  Row(children: [Text('حسب الفئة', style: AppText.title), const Spacer(), Text('2026', style: AppText.caption.copyWith(color: AppColors.textTertiary))]),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    SizedBox(
-                      width: 128,
-                      height: 128,
-                      child: Stack(alignment: Alignment.center, children: [
-                        Positioned.fill(child: CustomPaint(painter: DonutPainter([for (final c in DemoData.categories) (c.$2, c.$3)]))),
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          Text('4 فئات', style: AppText.label.copyWith(fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
-                          Text('46%', style: AppText.h2.copyWith(fontSize: 22, height: 1.25)),
-                          Text('إلكترونيات', style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
-                        ]),
-                      ]),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(children: [
-                        for (final c in DemoData.categories)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(children: [
-                              Container(width: 10, height: 10, decoration: BoxDecoration(color: c.$3, borderRadius: BorderRadius.circular(3))),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(c.$1, style: AppText.captionMedium.copyWith(color: AppColors.textPrimary))),
-                              Text('${(c.$2 * 100).round()}%', style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
-                            ]),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 130),
+                  children: [
+                    Container(
+                      height: 44,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
+                      child: Row(children: [
+                        for (final (i, l) in const [(0, 'شهري'), (1, 'سنوي')])
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _yearly = i == 1),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(color: (i == 1) == _yearly ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                                child: Text(l, style: AppText.captionMedium.copyWith(fontSize: 13, fontWeight: (i == 1) == _yearly ? FontWeight.w700 : FontWeight.w500, color: (i == 1) == _yearly ? Colors.white : AppColors.textSecondary)),
+                              ),
+                            ),
                           ),
                       ]),
                     ),
-                  ]),
-                ]),
+                    const SizedBox(height: 14),
+                    AppCard(
+                      child: Column(children: [
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(_yearly ? 'إجمالي المشتريات في $_year' : 'مشتريات $period', style: AppText.caption),
+                              Money(total, size: 28, currencySize: 13),
+                            ]),
+                          ),
+                          if (compare.isNotEmpty)
+                            Container(
+                              height: 28,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: BoxDecoration(color: up ? AppColors.warning50 : AppColors.success50, borderRadius: BorderRadius.circular(14)),
+                              child: Row(children: [
+                                Icon(up ? Icons.trending_up_rounded : Icons.trending_down_rounded, size: 16, color: up ? AppColors.warning500 : AppColors.success500),
+                                const SizedBox(width: 2),
+                                Text(compare, style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: up ? const Color(0xFF9A5B05) : AppColors.success500)),
+                              ]),
+                            ),
+                        ]),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: chartH + 22,
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            for (var i = 0; i < shown; i++)
+                              Expanded(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => setState(() {
+                                    _month = i + 1;
+                                    _yearly = false;
+                                  }),
+                                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                                    TweenAnimationBuilder<double>(
+                                      tween: Tween(begin: 0, end: months[i] / maxV * chartH),
+                                      duration: Duration(milliseconds: 500 + i * 40),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (_, h, __) {
+                                        final sel = _yearly ? i == shown - 1 : i == _month - 1;
+                                        return Container(
+                                          width: 16,
+                                          height: h < 8 ? 8 : h,
+                                          decoration: BoxDecoration(
+                                            gradient: sel ? AppColors.buttonGradient : null,
+                                            color: sel ? null : AppColors.primary100,
+                                            borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(3)),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      arMonthsShort[i],
+                                      style: AppText.label.copyWith(
+                                        fontSize: 9,
+                                        height: 12 / 9,
+                                        fontWeight: (!_yearly && i == _month - 1) ? FontWeight.w700 : FontWeight.w500,
+                                        color: (!_yearly && i == _month - 1) || (_yearly && i == shown - 1) ? AppColors.primary700 : AppColors.textTertiary,
+                                      ),
+                                    ),
+                                  ]),
+                                ),
+                              ),
+                          ]),
+                        ),
+                        const SizedBox(height: 4),
+                        Text('اضغط على أي شهر لعرض تفاصيله', style: AppText.caption.copyWith(fontSize: 11, color: AppColors.textTertiary)),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: _kpi(Icons.account_balance_outlined, 'الضريبة المدفوعة', Money(vat, size: 16, color: const Color(0xFF5C3D00)), AppColors.gold100, AppColors.gold700)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _kpi(Icons.receipt_long_outlined, 'عدد الفواتير', Text(items.length == 1 ? 'فاتورة واحدة' : '${items.length} فاتورة', style: AppText.title.copyWith(fontSize: 16, color: AppColors.primary800)), AppColors.primary50, AppColors.primary700)),
+                        ]),
+                      ]),
+                    ),
+                    const SizedBox(height: 14),
+                    AppCard(
+                      child: Column(children: [
+                        Row(children: [Text('حسب الفئة', style: AppText.title), const Spacer(), Text(period, style: AppText.caption.copyWith(color: AppColors.textTertiary))]),
+                        const SizedBox(height: 12),
+                        if (cats.isEmpty)
+                          const EmptyState(icon: Icons.donut_large_rounded, title: 'ما فيه مشتريات في هذي الفترة')
+                        else
+                          Row(children: [
+                            SizedBox(
+                              width: 128,
+                              height: 128,
+                              child: Stack(alignment: Alignment.center, children: [
+                                Positioned.fill(child: CustomPaint(painter: DonutPainter([for (final c in cats) (c.$2, c.$3)]))),
+                                Column(mainAxisSize: MainAxisSize.min, children: [
+                                  Text(cats.length == 1 ? 'فئة واحدة' : '${cats.length} فئات', style: AppText.label.copyWith(fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                                  Text('${(cats.first.$2 * 100).round()}%', style: AppText.h2.copyWith(fontSize: 22, height: 1.25)),
+                                  Text(cats.first.$1, style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                                ]),
+                              ]),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(children: [
+                                for (final c in cats)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 5),
+                                    child: Row(children: [
+                                      Container(width: 10, height: 10, decoration: BoxDecoration(color: c.$3, borderRadius: BorderRadius.circular(3))),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: Text(c.$1, style: AppText.captionMedium.copyWith(color: AppColors.textPrimary))),
+                                      Text('${(c.$2 * 100).round()}%', style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                                    ]),
+                                  ),
+                              ]),
+                            ),
+                          ]),
+                      ]),
+                    ),
+                    if (stores.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      AppCard(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Column(children: [
+                          Padding(padding: const EdgeInsets.only(top: 8, bottom: 2), child: Row(children: [Text('أكثر المتاجر', style: AppText.title), const Spacer(), Text(period, style: AppText.caption.copyWith(color: AppColors.textTertiary))])),
+                          for (var i = 0; i < stores.length; i++)
+                            _store(stores[i].$1, stores[i].$2, stores[i].$2 / stores.first.$2, const [Tone.primary, Tone.gold, Tone.indigo][i], const [Icons.devices_outlined, Icons.kitchen_outlined, Icons.storefront_outlined][i]),
+                        ]),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    AppButton('نسخ ملخص التقرير', kind: ButtonKind.outline, icon: Icons.content_copy_rounded, onPressed: () {
+                      final b = StringBuffer('تقرير ضماني — $period\n')
+                        ..writeln('إجمالي المشتريات: ${fmt(total)} ر.س')
+                        ..writeln('الضريبة المدفوعة: ${fmt(vat)} ر.س')
+                        ..writeln('عدد الفواتير: ${items.length}');
+                      for (final c in cats) {
+                        b.writeln('• ${c.$1}: ${(c.$2 * 100).round()}%');
+                      }
+                      Device.copy(context, b.toString(), message: 'تم نسخ ملخص التقرير');
+                    }),
+                  ],
+                ),
               ),
-              const SizedBox(height: 14),
-              AppCard(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Column(children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 2),
-                    child: Row(children: [Text('أكثر المتاجر', style: AppText.title), const Spacer(), Text('عرض الكل', style: AppText.captionMedium.copyWith(color: AppColors.primary600))]),
-                  ),
-                  _store('عالم التقنية', 10240, 0.82, Tone.primary, Icons.devices_outlined),
-                  _store('بيت الأجهزة', 6120, 0.5, Tone.gold, Icons.kitchen_outlined),
-                  _store('ركن الأثاث', 2045, 0.18, Tone.indigo, Icons.chair_outlined),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              AppButton('تصدير التقرير PDF', kind: ButtonKind.outline, icon: Icons.picture_as_pdf_outlined, onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('جارِ تجهيز التقرير الشهري…'), margin: EdgeInsets.fromLTRB(20, 0, 20, 110)));
-              }),
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
+            ]),
+          );
+        },
+      );
 
   Widget _kpi(IconData icon, String label, Widget value, Color bg, Color fg) => Container(
         padding: const EdgeInsets.all(12),
@@ -704,20 +886,49 @@ class _StatsTabState extends State<StatsTab> {
 
 // ─────────────────────────────── حسابي ───────────────────────────────
 
-class ProfileTab extends StatefulWidget {
+class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
-  @override
-  State<ProfileTab> createState() => _ProfileTabState();
-}
 
-class _ProfileTabState extends State<ProfileTab> {
-  bool _biometric = true;
-  bool _dark = false;
+  Future<bool> _confirm(BuildContext context, String title, String body, String action, {bool danger = false}) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(title, style: AppText.h3),
+          content: Text(body, style: AppText.body),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action, style: TextStyle(color: danger ? AppColors.danger500 : AppColors.primary600, fontWeight: FontWeight.w700))),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _editName(BuildContext context) async {
+    final c = TextEditingController(text: store.userName == 'ضيف' ? '' : store.userName);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('تعديل الاسم', style: AppText.h3),
+        content: TextField(controller: c, autofocus: true, style: AppText.bodyMedium, decoration: const InputDecoration(hintText: 'اسمك'), onSubmitted: (v) => Navigator.of(ctx).pop(v)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (v != null && v.trim().isNotEmpty) store.setName(v);
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     Widget stat(String n, String l) => Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(n, style: AppText.h2.copyWith(fontSize: 18, height: 26 / 18)), Text(l, style: AppText.caption)]));
+    void soon() => Device.toast(context, 'هذي الميزة قادمة في التحديث الجاي', icon: Icons.schedule_rounded);
+    final reminders = store.products.where((p) => p.reminders.isNotEmpty && p.status != WarrantyStatus.expired).length;
     return ListView(
       padding: const EdgeInsets.only(bottom: 130),
       children: [
@@ -738,16 +949,19 @@ class _ProfileTabState extends State<ProfileTab> {
                       height: 64,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 3)),
-                      child: Text('ع', style: AppText.h1.copyWith(fontSize: 28, color: AppColors.primary700)),
+                      child: Text(store.initial, style: AppText.h1.copyWith(fontSize: 28, color: AppColors.primary700)),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(DemoData.userName, style: AppText.h2.copyWith(fontSize: 19, color: Colors.white)),
-                        PhoneText(DemoData.userPhone, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
+                        Text(store.displayName, style: AppText.h2.copyWith(fontSize: 19, color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        if (store.phone.isNotEmpty)
+                          PhoneText(store.phoneDisplay, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85)))
+                        else
+                          Text('حساب زائر', style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
                       ]),
                     ),
-                    CircleIconButton(Icons.edit_outlined, size: 40, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false),
+                    CircleIconButton(Icons.edit_outlined, size: 40, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false, onTap: () => _editName(context)),
                   ]),
                 ),
               ]),
@@ -761,11 +975,11 @@ class _ProfileTabState extends State<ProfileTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), boxShadow: AppShadows.card),
                 child: Row(children: [
-                  stat('17', 'فاتورة'),
+                  stat('${store.products.length}', 'فاتورة'),
                   Container(width: 1, height: 34, color: AppColors.divider),
-                  stat('11', 'ضمان ساري'),
+                  stat('${store.underWarranty}', 'ضمان ساري'),
                   Container(width: 1, height: 34, color: AppColors.divider),
-                  stat('1', 'طلب صيانة'),
+                  stat('${store.openClaims}', 'طلب صيانة'),
                 ]),
               ),
             ),
@@ -774,21 +988,36 @@ class _ProfileTabState extends State<ProfileTab> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Column(children: [
-            _group('العائلة والمشاركة', [_tile(Icons.family_restroom_rounded, 'المشاركة العائلية', tone: Tone.coral, value: '3 أفراد', last: true)]),
+            _group('العائلة والمشاركة', [_tile(Icons.family_restroom_rounded, 'المشاركة العائلية', tone: Tone.coral, value: 'قريبًا', last: true, onTap: soon)]),
             _group('البيانات والأمان', [
-              _tile(Icons.cloud_done_outlined, 'النسخ الاحتياطي', sub: 'آخر نسخة: اليوم 9:12 ص'),
-              _tile(Icons.fingerprint_rounded, 'قفل التطبيق بالبصمة', toggle: _biometric, onToggle: (v) => setState(() => _biometric = v)),
-              _tile(Icons.download_outlined, 'تصدير البيانات', value: 'PDF · Excel', last: true),
+              _tile(Icons.cloud_done_outlined, 'بياناتك محفوظة على جهازك', sub: '${store.products.length} فاتورة · تُحفظ تلقائيًا'),
+              _tile(Icons.fingerprint_rounded, 'قفل التطبيق بالبصمة', value: 'قريبًا', onTap: soon),
+              _tile(Icons.download_outlined, 'تصدير البيانات', value: 'JSON', onTap: () => Device.copy(context, store.exportJson(), message: 'تم نسخ بياناتك — الصقها في ملف أو رسالة')),
+              _tile(Icons.restart_alt_rounded, 'استرجاع البيانات التجريبية', tone: Tone.gold, last: true, onTap: () async {
+                if (await _confirm(context, 'استرجاع البيانات التجريبية؟', 'بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'استرجاع')) store.resetDemo();
+              }),
             ]),
             _group('التفضيلات', [
-              _tile(Icons.notifications_none_rounded, 'التنبيهات', tone: Tone.gold, value: '3 تذكيرات'),
-              _tile(Icons.dark_mode_outlined, 'الوضع الليلي', tone: Tone.indigo, toggle: _dark, onToggle: (v) => setState(() => _dark = v)),
+              _tile(Icons.notifications_none_rounded, 'التنبيهات', tone: Tone.gold, value: reminders == 1 ? 'منتج واحد' : '$reminders منتج', onTap: () => Navigator.of(context).pushNamed(Routes.notifications)),
+              _tile(Icons.dark_mode_outlined, 'الوضع الليلي', tone: Tone.indigo, value: 'قريبًا', onTap: soon),
               _tile(Icons.language_rounded, 'اللغة', tone: Tone.sky, value: 'العربية', last: true),
             ]),
             _group('المساعدة', [
-              _tile(Icons.support_agent_rounded, 'تواصل معنا'),
-              _tile(Icons.info_outline_rounded, 'عن ضماني', value: 'الإصدار 1.0'),
-              _tile(Icons.logout_rounded, 'تسجيل الخروج', danger: true, last: true, onTap: () => Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false)),
+              _tile(Icons.support_agent_rounded, 'تواصل معنا', onTap: () => Device.email(subject: 'ملاحظة على تطبيق ضماني', body: '')),
+              _tile(Icons.info_outline_rounded, 'عن ضماني', value: 'الإصدار 1.0', onTap: () => showAboutDialog(
+                    context: context,
+                    applicationName: 'ضماني',
+                    applicationVersion: '1.0.0',
+                    applicationIcon: const ShieldLogo(size: 44),
+                    children: [Text('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', style: AppText.caption.copyWith(height: 1.7))],
+                  )),
+              _tile(Icons.delete_outline_rounded, 'حذف كل الفواتير', danger: true, onTap: () async {
+                if (await _confirm(context, 'حذف كل الفواتير؟', 'بتنحذف كل الفواتير وطلبات الضمان من جهازك، وما تقدر ترجعها.', 'حذف', danger: true)) store.clearAll();
+              }),
+              _tile(Icons.logout_rounded, 'تسجيل الخروج', danger: true, last: true, onTap: () {
+                store.logout();
+                Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+              }),
             ]),
           ]),
         ),
@@ -823,7 +1052,7 @@ class _ProfileTabState extends State<ProfileTab> {
             if (value != null) ...[Text(value, style: AppText.caption), const SizedBox(width: 4)],
             if (toggle != null)
               AppToggle(value: toggle, onChanged: (v) => onToggle?.call(v))
-            else if (!danger)
+            else if (!danger && onTap != null)
               const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
           ]),
         ),

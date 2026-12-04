@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'data/demo_data.dart';
+import 'data/store.dart';
 import 'screens/auth_screens.dart';
 import 'screens/flow_screens.dart';
 import 'screens/main_shell.dart';
@@ -10,9 +10,10 @@ import 'screens/product_screens.dart';
 import 'screens/splash_onboarding.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
+  await store.load();
   runApp(const DamaniApp());
 }
 
@@ -32,7 +33,6 @@ class Routes {
   static const invoiceForm = '/invoice-form';
   static const success = '/success';
   static const details = '/details';
-  static const detailsNew = '/details-new';
   static const claim = '/claim';
   static const tracking = '/tracking';
   static const notifications = '/notifications';
@@ -56,6 +56,9 @@ class DamaniApp extends StatelessWidget {
         onGenerateRoute: _route,
       );
 
+  /// رقم المنتج من الوسيط، أو أول منتج (للروابط المباشرة في نسخة المتصفح).
+  static String _id(Object? a) => a is String ? a : (store.expiringSoon.isNotEmpty ? store.expiringSoon.first.id : (store.products.isEmpty ? '' : store.products.first.id));
+
   static Route<dynamic> _route(RouteSettings s) {
     Widget page;
     switch (s.name) {
@@ -66,9 +69,9 @@ class DamaniApp extends StatelessWidget {
       case Routes.login:
         page = const LoginScreen();
       case Routes.otp:
-        page = const OtpScreen();
+        page = OtpScreen(phone: s.arguments is String ? s.arguments as String : store.phone);
       case Routes.home:
-        page = MainShell(initialTab: 0, showAddedSnack: s.arguments == true);
+        page = MainShell(initialTab: 0, addedProductId: s.arguments is String ? s.arguments as String : null);
       case Routes.invoices:
         page = const MainShell(initialTab: 1);
       case Routes.stats:
@@ -78,19 +81,17 @@ class DamaniApp extends StatelessWidget {
       case Routes.addSheet:
         page = const MainShell(initialTab: 0, openAddSheet: true);
       case Routes.scan:
-        page = const ScanScreen();
+        page = ScanScreen(photoMode: s.arguments == true);
       case Routes.invoiceForm:
-        page = const InvoiceFormScreen();
+        page = InvoiceFormScreen(draft: s.arguments is InvoiceDraft ? s.arguments as InvoiceDraft : null);
       case Routes.success:
-        page = const SuccessScreen();
+        page = SuccessScreen(productId: _id(s.arguments));
       case Routes.details:
-        page = ProductDetailsScreen(product: s.arguments is Product ? s.arguments as Product : DemoData.washer);
-      case Routes.detailsNew:
-        page = const ProductDetailsScreen(product: DemoData.monitor, isNew: true);
+        page = ProductDetailsScreen(productId: _id(s.arguments));
       case Routes.claim:
-        page = const ClaimScreen();
+        page = ClaimScreen(productId: _id(s.arguments));
       case Routes.tracking:
-        page = const TrackingScreen();
+        page = TrackingScreen(claimId: s.arguments is String ? s.arguments as String : (store.claims.isEmpty ? '' : store.claims.last.id));
       case Routes.notifications:
         page = const NotificationsScreen();
       default:

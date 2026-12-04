@@ -1,0 +1,354 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../theme/app_theme.dart';
+import 'demo_data.dart';
+import 'models.dart';
+
+export 'demo_data.dart';
+export 'models.dart';
+
+/// مخزن بيانات التطبيق: الفواتير وطلبات الضمان وبيانات المستخدم،
+/// محفوظة على الجهاز (SharedPreferences) وتتحدث الشاشات تلقائيًا عند أي تغيير.
+final store = AppStore._();
+
+class AppStore extends ChangeNotifier {
+  AppStore._();
+
+  SharedPreferences? _prefs;
+  List<Product> _products = [];
+  List<Claim> _claims = [];
+  Set<String> _read = {};
+
+  String userName = '';
+  String phone = '';
+  bool loggedIn = false;
+  bool onboarded = false;
+  bool biometric = false;
+
+  List<Product> get products => List.unmodifiable(_products);
+  List<Claim> get claims => List.unmodifiable(_claims);
+
+  // ─────────────────────────────── الحفظ والتحميل ───────────────────────────────
+
+  Future<void> load() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      _products = DemoData.seed();
+      return;
+    }
+    final p = _prefs!;
+    final raw = p.getString('products');
+    if (raw == null) {
+      _products = DemoData.seed();
+      _saveProducts();
+    } else {
+      _products = [for (final j in jsonDecode(raw) as List) Product.fromJson(j as Map<String, dynamic>)];
+    }
+    _claims = [for (final j in jsonDecode(p.getString('claims') ?? '[]') as List) Claim.fromJson(j as Map<String, dynamic>)];
+    _read = (p.getStringList('read') ?? const []).toSet();
+    userName = p.getString('userName') ?? '';
+    phone = p.getString('phone') ?? '';
+    loggedIn = p.getBool('loggedIn') ?? false;
+    onboarded = p.getBool('onboarded') ?? false;
+    biometric = p.getBool('biometric') ?? false;
+  }
+
+  void _saveProducts() => _prefs?.setString('products', jsonEncode([for (final x in _products) x.toJson()]));
+  void _saveClaims() => _prefs?.setString('claims', jsonEncode([for (final x in _claims) x.toJson()]));
+  void _saveUser() {
+    final p = _prefs;
+    if (p == null) return;
+    p.setString('userName', userName);
+    p.setString('phone', phone);
+    p.setBool('loggedIn', loggedIn);
+    p.setBool('onboarded', onboarded);
+    p.setBool('biometric', biometric);
+  }
+
+  String newId() => DateTime.now().microsecondsSinceEpoch.toString();
+
+  // ─────────────────────────────── المستخدم ───────────────────────────────
+
+  void finishOnboarding() {
+    onboarded = true;
+    _saveUser();
+  }
+
+  void login({required String phone, String? name}) {
+    this.phone = phone;
+    if (name != null && name.trim().isNotEmpty) userName = name.trim();
+    loggedIn = true;
+    onboarded = true;
+    _saveUser();
+    notifyListeners();
+  }
+
+  void loginAsGuest() {
+    phone = '';
+    if (userName.isEmpty) userName = 'ضيف';
+    loggedIn = true;
+    onboarded = true;
+    _saveUser();
+    notifyListeners();
+  }
+
+  void setName(String name) {
+    userName = name.trim();
+    _saveUser();
+    notifyListeners();
+  }
+
+  void setBiometric(bool v) {
+    biometric = v;
+    _saveUser();
+    notifyListeners();
+  }
+
+  void logout() {
+    loggedIn = false;
+    _saveUser();
+    notifyListeners();
+  }
+
+  String get displayName => userName.isEmpty ? 'مستخدم ضماني' : userName;
+  String get initial => displayName.characters.first;
+
+  /// رقم الجوال بصيغة ‎+966 55 123 4821.
+  String get phoneDisplay {
+    final d = phone.replaceAll(RegExp(r'\D'), '');
+    if (d.length != 9) return phone;
+    return '+966 ${d.substring(0, 2)} ${d.substring(2, 5)} ${d.substring(5)}';
+  }
+
+  // ─────────────────────────────── الفواتير ───────────────────────────────
+
+  Product? byId(String id) {
+    for (final p in _products) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  void add(Product p) {
+    _products.add(p);
+    _saveProducts();
+    notifyListeners();
+  }
+
+  void update(Product p) {
+    final i = _products.indexWhere((x) => x.id == p.id);
+    if (i < 0) return;
+    _products[i] = p;
+    _saveProducts();
+    notifyListeners();
+  }
+
+  void remove(String id) {
+    _products.removeWhere((x) => x.id == id);
+    _claims.removeWhere((c) => c.productId == id);
+    _saveProducts();
+    _saveClaims();
+    notifyListeners();
+  }
+
+  /// يرجّع البيانات التجريبية من جديد (من صفحة حسابي).
+  void resetDemo() {
+    _products = DemoData.seed();
+    _claims = [];
+    _read = {};
+    _saveProducts();
+    _saveClaims();
+    _prefs?.setStringList('read', const []);
+    notifyListeners();
+  }
+
+  void clearAll() {
+    _products = [];
+    _claims = [];
+    _saveProducts();
+    _saveClaims();
+    notifyListeners();
+  }
+
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+        'products': [for (final x in _products) x.toJson()],
+        'claims': [for (final x in _claims) x.toJson()],
+      });
+
+  List<Product> get newestFirst => [..._products]..sort((a, b) => b.purchased.compareTo(a.purchased));
+  List<Product> get recent => newestFirst.take(3).toList();
+  List<Product> withStatus(WarrantyStatus s) => _products.where((p) => p.status == s).toList();
+  List<Product> get expiringSoon => withStatus(WarrantyStatus.expiring)..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+  int count(WarrantyStatus s) => _products.where((p) => p.status == s).length;
+  int get underWarranty => _products.where((p) => p.status != WarrantyStatus.expired).length;
+  double get underWarrantyValue => _products.where((p) => p.status != WarrantyStatus.expired).fold(0.0, (s, p) => s + p.price);
+
+  // ─────────────────────────────── الإحصائيات ───────────────────────────────
+
+  List<int> get years {
+    final ys = {today.year, for (final p in _products) p.purchased.year}.toList()..sort((a, b) => b.compareTo(a));
+    return ys;
+  }
+
+  Iterable<Product> inYear(int y) => _products.where((p) => p.purchased.year == y);
+  Iterable<Product> inMonth(int y, int m) => _products.where((p) => p.purchased.year == y && p.purchased.month == m);
+  double totalYear(int y) => inYear(y).fold(0.0, (s, p) => s + p.price);
+  double totalMonth(int y, int m) => inMonth(y, m).fold(0.0, (s, p) => s + p.price);
+  double vatYear(int y) => inYear(y).fold(0.0, (s, p) => s + p.vatAmount);
+  List<double> monthly(int y) => [for (var m = 1; m <= 12; m++) totalMonth(y, m)];
+
+  /// الفئات مرتبة من الأكبر، وكل ما بعد الثالثة يُجمع في «أخرى».
+  List<(String, double, Color)> categoryShare(Iterable<Product> items) {
+    final total = items.fold(0.0, (s, p) => s + p.price);
+    if (total == 0) return const [];
+    final m = <String, double>{};
+    for (final p in items) {
+      m[p.category] = (m[p.category] ?? 0) + p.price;
+    }
+    final sorted = m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final out = <(String, double, Color)>[];
+    var other = 0.0;
+    for (var i = 0; i < sorted.length; i++) {
+      final e = sorted[i];
+      if (i < 3 && e.key != 'أخرى') {
+        out.add((e.key, e.value / total, categoryColor(e.key)));
+      } else {
+        other += e.value;
+      }
+    }
+    if (other > 0) out.add(('أخرى', other / total, AppColors.chartCoral));
+    return out;
+  }
+
+  List<(String, double)> topStores(Iterable<Product> items, {int n = 3}) {
+    final m = <String, double>{};
+    for (final p in items) {
+      m[p.store] = (m[p.store] ?? 0) + p.price;
+    }
+    final sorted = m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return [for (final e in sorted.take(n)) (e.key, e.value)];
+  }
+
+  // ─────────────────────────────── طلبات الضمان ───────────────────────────────
+
+  Claim? claimById(String id) {
+    for (final c in _claims) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  Claim? openClaimFor(String productId) {
+    for (final c in _claims.reversed) {
+      if (c.productId == productId && !c.done) return c;
+    }
+    return null;
+  }
+
+  int get openClaims => _claims.where((c) => !c.done).length;
+
+  void addClaim(Claim c) {
+    _claims.add(c);
+    _saveClaims();
+    notifyListeners();
+  }
+
+  void advanceClaim(String id) {
+    final i = _claims.indexWhere((c) => c.id == id);
+    if (i < 0 || _claims[i].done) return;
+    _claims[i] = _claims[i].withStage(_claims[i].stage + 1);
+    _saveClaims();
+    notifyListeners();
+  }
+
+  // ─────────────────────────────── الإشعارات ───────────────────────────────
+
+  List<AppNotice> get notices {
+    final t = today;
+    final out = <AppNotice>[];
+    for (final p in expiringSoon) {
+      out.add(AppNotice(
+        id: 'exp-${p.id}-${p.daysLeft <= 7 ? 7 : 30}',
+        kind: NoticeKind.warranty,
+        icon: Icons.schedule_rounded,
+        tone: Tone.warning,
+        title: 'ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}',
+        body: '${p.store} — راجع الجهاز واطلب الصيانة قبل ${fmtDate(p.ends)}.',
+        time: t.add(const Duration(hours: 9)),
+        productId: p.id,
+      ));
+    }
+    for (final p in _products) {
+      final r = p.returnDaysLeft;
+      if (r == null) continue;
+      out.add(AppNotice(
+        id: 'ret-${p.id}-$r',
+        kind: NoticeKind.warranty,
+        icon: Icons.assignment_return_rounded,
+        tone: Tone.indigo,
+        title: 'باقي ${daysWord(r)} على مهلة الاسترجاع',
+        body: '${p.name} · ${p.store} — إذا ما ناسبك تقدر ترجعه قبل ${fmtDateShort(t.add(Duration(days: r)))}.',
+        time: t.add(const Duration(hours: 10, minutes: 30)),
+        productId: p.id,
+      ));
+    }
+    for (final p in _products) {
+      if (t.difference(dateOnly(p.addedAt)).inDays > 7) continue;
+      out.add(AppNotice(
+        id: 'add-${p.id}',
+        kind: NoticeKind.invoice,
+        icon: Icons.receipt_long_rounded,
+        tone: Tone.primary,
+        title: 'تم حفظ فاتورة جديدة',
+        body: '${p.name} · ${fmt(p.price)} ر.س — الضمان ${monthsWord(p.warrantyMonths)} حتى ${fmtMonth(p.ends)}.',
+        time: p.addedAt,
+        productId: p.id,
+      ));
+    }
+    for (final c in _claims) {
+      final p = byId(c.productId);
+      out.add(AppNotice(
+        id: 'claim-${c.id}-${c.stage}',
+        kind: NoticeKind.claim,
+        icon: c.done ? Icons.build_circle_rounded : Icons.send_rounded,
+        tone: c.done ? Tone.primary : Tone.sky,
+        title: c.done ? 'تم إصلاح ${p?.name ?? 'الجهاز'}' : 'طلب الصيانة: ${claimStages[c.stage]}',
+        body: 'رقم الطلب ${c.number} · ${p?.store ?? ''}',
+        time: c.createdAt,
+        claimId: c.id,
+      ));
+    }
+    final last = DateTime(t.year, t.month - 1);
+    final lastTotal = totalMonth(last.year, last.month);
+    if (lastTotal > 0) {
+      final before = DateTime(t.year, t.month - 2);
+      final beforeTotal = totalMonth(before.year, before.month);
+      final diff = beforeTotal > 0 ? ((lastTotal - beforeTotal) / beforeTotal * 100).round() : null;
+      out.add(AppNotice(
+        id: 'rep-${last.year}-${last.month}',
+        kind: NoticeKind.report,
+        icon: Icons.insights_rounded,
+        tone: Tone.sky,
+        title: 'تقرير ${arMonths[last.month - 1]} جاهز',
+        body: 'صرفت ${fmt(lastTotal)} ر.س في ${arMonths[last.month - 1]}'
+            '${diff == null ? '.' : diff < 0 ? '، أقل بـ ${-diff}% من ${arMonths[before.month - 1]}.' : '، أكثر بـ $diff% من ${arMonths[before.month - 1]}.'}',
+        time: DateTime(t.year, t.month, 1, 8),
+      ));
+    }
+    out.sort((a, b) => b.time.compareTo(a.time));
+    return out;
+  }
+
+  bool isRead(AppNotice n) => _read.contains(n.id);
+  int get unreadCount => notices.where((n) => !_read.contains(n.id)).length;
+
+  void markRead(Iterable<AppNotice> ns) {
+    _read.addAll(ns.map((n) => n.id));
+    _prefs?.setStringList('read', _read.toList());
+    notifyListeners();
+  }
+}
