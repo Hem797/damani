@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "sa.edu.qu.damani"
-    compileSdk = flutter.compileSdkVersion
+    // مكتبة التنبيهات و androidx.core تحتاج API 37
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
