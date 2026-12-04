@@ -101,7 +101,7 @@ class AppTheme {
         fontFamily: 'IBMPlexSansArabic',
         scaffoldBackgroundColor: AppColors.bg,
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary600, primary: AppColors.primary600, surface: AppColors.surface),
-        splashFactory: InkSparkle.splashFactory,
+        splashFactory: InkRipple.splashFactory,
         snackBarTheme: const SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
           backgroundColor: AppColors.textPrimary,
