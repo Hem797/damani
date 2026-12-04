@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'data/lock.dart';
+import 'data/reminders.dart';
 import 'data/store.dart';
 import 'screens/auth_screens.dart';
 import 'screens/flow_screens.dart';
@@ -14,8 +16,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
   await store.load();
+  await Reminders.init();
+  Reminders.onOpen = (id) => navigatorKey.currentState?.pushNamed(Routes.details, arguments: id);
+  Reminders.reschedule(store.products);
+  store.addListener(() => Reminders.reschedule(store.products));
   runApp(const DamaniApp());
 }
+
+final navigatorKey = GlobalKey<NavigatorState>();
 
 /// أسماء الشاشات (المسارات) في التطبيق.
 class Routes {
@@ -44,6 +52,8 @@ class DamaniApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'ضماني',
+        navigatorKey: navigatorKey,
+        builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()),
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         locale: const Locale('ar'),

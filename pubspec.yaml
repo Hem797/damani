@@ -9,13 +9,17 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_local_notifications: ^23.0.4
   flutter_localizations:
     sdk: flutter
+  flutter_timezone: ^5.1.1
   image_picker: ^1.2.4
+  local_auth: ^3.0.2
   mobile_scanner: ^7.5.0
   path_provider: ^2.1.6
   qr_flutter: ^4.1.0
   shared_preferences: ^2.5.6
+  timezone: ^0.11.2
   url_launcher: ^6.3.3
 
 dev_dependencies:

@@ -1,5 +1,6 @@
 package sa.edu.qu.damani
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FragmentActivity مطلوبة لقفل البصمة (local_auth)
+class MainActivity : FlutterFragmentActivity()

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../data/device.dart';
+import '../data/lock.dart';
+import '../data/reminders.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
@@ -27,6 +29,12 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      Reminders.requestPermission();
+      final fromNotification = Reminders.launchProductId;
+      if (fromNotification != null) {
+        Reminders.launchProductId = null;
+        Navigator.of(context).pushNamed(Routes.details, arguments: fromNotification);
+      }
       if (widget.openAddSheet) showAddInvoiceSheet(context);
       final id = widget.addedProductId;
       if (id != null) {
@@ -991,14 +999,23 @@ class ProfileTab extends StatelessWidget {
             _group('العائلة والمشاركة', [_tile(Icons.family_restroom_rounded, 'المشاركة العائلية', tone: Tone.coral, value: 'قريبًا', last: true, onTap: soon)]),
             _group('البيانات والأمان', [
               _tile(Icons.cloud_done_outlined, 'بياناتك محفوظة على جهازك', sub: '${store.products.length} فاتورة · تُحفظ تلقائيًا'),
-              _tile(Icons.fingerprint_rounded, 'قفل التطبيق بالبصمة', value: 'قريبًا', onTap: soon),
+              _tile(Icons.fingerprint_rounded, 'قفل التطبيق بالبصمة', sub: 'يُطلب عند فتح التطبيق', toggle: store.biometric, onToggle: (v) async {
+                if (!await AppLock.available()) {
+                  if (context.mounted) Device.toast(context, 'جهازك ما يدعم القفل بالبصمة', icon: Icons.error_outline_rounded);
+                  return;
+                }
+                if (await AppLock.authenticate(v ? 'تأكيد تفعيل القفل' : 'تأكيد إيقاف القفل')) store.setBiometric(v);
+              }),
               _tile(Icons.download_outlined, 'تصدير البيانات', value: 'JSON', onTap: () => Device.copy(context, store.exportJson(), message: 'تم نسخ بياناتك — الصقها في ملف أو رسالة')),
               _tile(Icons.restart_alt_rounded, 'استرجاع البيانات التجريبية', tone: Tone.gold, last: true, onTap: () async {
                 if (await _confirm(context, 'استرجاع البيانات التجريبية؟', 'بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'استرجاع')) store.resetDemo();
               }),
             ]),
             _group('التفضيلات', [
-              _tile(Icons.notifications_none_rounded, 'التنبيهات', tone: Tone.gold, value: reminders == 1 ? 'منتج واحد' : '$reminders منتج', onTap: () => Navigator.of(context).pushNamed(Routes.notifications)),
+              _tile(Icons.notifications_none_rounded, 'التنبيهات', tone: Tone.gold, sub: Reminders.supported ? 'تذكير قبل انتهاء الضمان ومهلة الاسترجاع' : null, value: reminders == 1 ? 'منتج واحد' : '$reminders منتج', onTap: () {
+                Reminders.requestPermission();
+                Navigator.of(context).pushNamed(Routes.notifications);
+              }),
               _tile(Icons.dark_mode_outlined, 'الوضع الليلي', tone: Tone.indigo, value: 'قريبًا', onTap: soon),
               _tile(Icons.language_rounded, 'اللغة', tone: Tone.sky, value: 'العربية', last: true),
             ]),

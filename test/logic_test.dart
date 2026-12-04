@@ -1,3 +1,4 @@
+import 'package:damani/data/reminders.dart';
 import 'package:damani/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,6 +115,26 @@ void main() {
       }
       expect(store.claimById('123456')!.done, isTrue);
       expect(store.openClaimFor(p.id), isNull);
+    });
+  });
+
+  group('تنبيهات النظام', () {
+    test('تذكير قبل الانتهاء بـ 30 و7 ويوم، الساعة 9 الصبح', () {
+      final p = Product(id: 'a', name: 'شاشة', store: 'متجر', category: 'إلكترونيات', price: 1, purchased: DateTime(2026, 1, 10), warrantyMonths: 24, addedAt: DateTime(2026, 1, 10), reminders: const [30, 7, 1]);
+      final plan = Reminders.plan([p], now: DateTime(2026, 6, 1));
+      expect(plan.map((e) => e.$1), [DateTime(2027, 12, 11, 9), DateTime(2028, 1, 3, 9), DateTime(2028, 1, 9, 9)]);
+      expect(plan.first.$4, 'a');
+    });
+
+    test('ما يجدول تنبيهات فاتت أو لمنتجات منتهية', () {
+      final p = Product(id: 'b', name: 'خلاط', store: 'متجر', category: 'أخرى', price: 1, purchased: DateTime(2024, 1, 1), warrantyMonths: 12, addedAt: DateTime(2024, 1, 1));
+      expect(Reminders.plan([p], now: DateTime(2026, 6, 1)), isEmpty);
+    });
+
+    test('آخر يوم للاسترجاع', () {
+      final p = Product(id: 'c', name: 'سماعة', store: 'متجر', category: 'إلكترونيات', price: 1, purchased: DateTime(2026, 6, 1), warrantyMonths: 12, addedAt: DateTime(2026, 6, 1), returnDays: 7, reminders: const []);
+      final plan = Reminders.plan([p], now: DateTime(2026, 6, 2));
+      expect(plan.single.$1, DateTime(2026, 6, 7, 10));
     });
   });
 }
