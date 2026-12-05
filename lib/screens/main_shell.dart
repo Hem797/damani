@@ -1046,7 +1046,7 @@ class ProfileTab extends StatelessWidget {
               _tile(Icons.language_rounded, 'اللغة', tone: Tone.sky, value: 'العربية', last: true),
             ]),
             _group('المساعدة', [
-              _tile(Icons.support_agent_rounded, 'تواصل معنا', onTap: () => Device.email(subject: 'ملاحظة على تطبيق ضماني', body: '')),
+              _tile(Icons.support_agent_rounded, 'تواصل معنا', onTap: Device.support),
               _tile(Icons.info_outline_rounded, 'عن ضماني', value: 'الإصدار 1.0', onTap: () => showAboutDialog(
                     context: context,
                     applicationName: 'ضماني',

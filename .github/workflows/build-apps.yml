@@ -20,6 +20,10 @@ env:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      # مفتاح توقيع نسخة المتجر (اختياري): GitHub ← Settings ← Secrets and variables ← Actions
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -33,15 +37,26 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test
-      - name: Build APK
+      - name: Release signing key
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+      - name: Build APK + App Bundle
         run: |
           set -o pipefail
-          flutter build apk --release 2>&1 | tee build.log || { grep -E "What went wrong|error:|Error:" -A6 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
-      - run: cp build/app/outputs/flutter-apk/app-release.apk Damani-android.apk
+          for target in apk appbundle; do
+            flutter build $target --release --build-number=${{ github.run_number }} 2>&1 | tee build.log || { grep -E "What went wrong|error:|Error:" -A6 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
+          done
+      - run: |
+          cp build/app/outputs/flutter-apk/app-release.apk Damani-android.apk
+          cp build/app/outputs/bundle/release/app-release.aab Damani-play-store.aab
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: Damani-android.apk
+          path: |
+            Damani-android.apk
+            Damani-play-store.aab
 
   ios:
     runs-on: macos-latest
@@ -56,7 +71,7 @@ jobs:
       - name: Build iOS
         run: |
           set -o pipefail
-          flutter build ios --release --no-codesign 2>&1 | tee build.log || { grep -E "error:|Error" -A4 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
+          flutter build ios --release --no-codesign --build-number=${{ github.run_number }} 2>&1 | tee build.log || { grep -E "error:|Error" -A4 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
       - name: Package IPA
         run: |
           mkdir -p ipa/Payload
@@ -80,9 +95,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete app --cleanup-tag -y || true
-          gh release create app Damani-android.apk Damani-iphone.ipa \
+          gh release create app Damani-android.apk Damani-iphone.ipa Damani-play-store.aab \
             --target "$GITHUB_SHA" --latest \
             --title "ضماني — آخر نسخة" \
             --notes "**أندرويد:** نزّل Damani-android.apk على الجوال واضغط عليه للتثبيت.
 
-          **آيفون:** نزّل Damani-iphone.ipa على الكمبيوتر وثبّته على الآيفون بـ Sideloadly (الخطوات في README)."
+          **آيفون:** نزّل Damani-iphone.ipa على الكمبيوتر وثبّته على الآيفون بـ Sideloadly (الخطوات في README).
+
+          **Google Play:** Damani-play-store.aab هو الملف اللي يُرفع في Play Console (لازم يكون مفتاح التوقيع مضاف في Secrets)."

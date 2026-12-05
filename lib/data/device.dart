@@ -9,6 +9,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 
+/// معلومات التطبيق للدعم والخصوصية (نفسها اللي في صفحة المتجر).
+class AppInfo {
+  AppInfo._();
+  static const supportEmail = ''; // اكتب إيميل الدعم هنا قبل النشر
+  static const supportUrl = 'https://github.com/Hem797/damani/issues';
+  static const privacyUrl = 'https://github.com/Hem797/damani/blob/main/PRIVACY.md';
+}
+
 /// أدوات الجهاز: الصور، فتح واتساب والبريد، والنسخ.
 class Device {
   Device._();
@@ -77,8 +85,15 @@ class Device {
 
   static Future<bool> whatsapp(String text) => _open(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}'));
 
-  static Future<bool> email({required String subject, required String body}) =>
-      _open(Uri(scheme: 'mailto', query: 'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}'));
+  static Future<bool> email({required String subject, required String body, String to = ''}) =>
+      _open(Uri(scheme: 'mailto', path: to, query: 'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}'));
+
+  static Future<bool> link(String url) => _open(Uri.parse(url));
+
+  /// «تواصل معنا»: إيميل الدعم إذا محدد، وإلا صفحة المشروع.
+  static Future<bool> support() => AppInfo.supportEmail.isNotEmpty
+      ? email(to: AppInfo.supportEmail, subject: 'ملاحظة على تطبيق ضماني', body: '')
+      : link(AppInfo.supportUrl);
 
   static Future<bool> maps(String query) => _open(Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}'));
 

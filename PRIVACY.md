@@ -1,0 +1,53 @@
+# سياسة الخصوصية — تطبيق ضماني
+
+آخر تحديث: 5 ديسمبر 2026
+
+ضماني تطبيق لحفظ فواتير المشتريات وضماناتها والتذكير قبل انتهائها. نحترم خصوصيتك، وهذي السياسة توضّح وش نحفظ وكيف.
+
+## البيانات اللي يتعامل معها التطبيق
+- **الفواتير وبيانات الضمان** اللي تضيفها: اسم المنتج، المتجر، السعر، الضريبة، التاريخ، مدة الضمان، الرقم التسلسلي.
+- **طلبات الصيانة** اللي تسجّلها داخل التطبيق.
+- **اسمك**، و**إيميلك** إذا أنشأت حساب.
+- **الصور** (الفاتورة وبطاقة الضمان وصور الأعطال): تنحفظ داخل التطبيق على جوالك فقط، وما ترتفع لأي خادم.
+
+## وين تنحفظ
+- بدون حساب: كل البيانات على جوالك فقط.
+- مع حساب: تنحفظ نسخة من بياناتك (بدون الصور) في Google Firebase (Authentication وCloud Firestore) عشان ترجع لو غيّرت جوالك. الاتصال مشفّر (HTTPS)، وقواعد قاعدة البيانات تمنع أي حساب غير حسابك من قراءتها أو تعديلها.
+- كلمة المرور يتعامل معها Firebase Authentication مباشرة وتنحفظ مشفّرة، وما نقدر نشوفها.
+
+## الأذونات
+- **الكاميرا**: لمسح رمز QR وتصوير الفاتورة، وقت ما تطلب أنت فقط.
+- **الصور**: لاختيار صورة فاتورة من المعرض، وقت ما تطلب أنت فقط.
+- **التنبيهات**: لتذكيرك قبل انتهاء الضمان ومهلة الاسترجاع. التنبيهات تُجدول على جوالك.
+- **البصمة / Face ID**: لقفل التطبيق. التحقق يتم بالكامل عن طريق نظام الجوال، وما يوصل التطبيق أي بيانات منه.
+
+## المشاركة
+ما نبيع بياناتك ولا نشاركها مع أي جهة، وما في التطبيق إعلانات ولا أدوات تتبّع أو تحليلات.
+لما ترسل طلب صيانة للمتجر، التطبيق يفتح واتساب أو البريد برسالة جاهزة، وأنت اللي ترسلها.
+
+## حذف البيانات
+- «حسابي ← حذف كل الفواتير»: يحذف فواتيرك من جوالك ومن حسابك.
+- «حسابي ← حذف الحساب»: يحذف حسابك وكل بياناته من السحابة نهائيًا.
+- حذف التطبيق يحذف كل البيانات المحفوظة على الجوال.
+
+## الأطفال
+التطبيق غير موجّه للأطفال دون 13 سنة، وما نجمع بيانات منهم عن قصد.
+
+## التواصل
+لأي سؤال عن الخصوصية: من داخل التطبيق «حسابي ← تواصل معنا»، أو عبر صفحة المشروع: https://github.com/Hem797/damani/issues
+
+---
+
+# Privacy Policy — Damani
+
+Last updated: December 5, 2026
+
+Damani helps you keep purchase invoices and warranties and reminds you before they expire.
+
+- **Data handled:** invoices and warranty details you enter, repair requests, your name, and your email if you create an account. Photos (invoices, warranty cards) stay on your device only.
+- **Storage:** without an account, everything stays on your device. With an account, a copy of your data (without photos) is stored in Google Firebase (Authentication, Cloud Firestore), encrypted in transit; security rules allow only your account to read or write it. Passwords are handled by Firebase Authentication and are never visible to us.
+- **Permissions:** camera (scan QR / photograph invoices, on request), photos (pick an invoice image, on request), notifications (local warranty reminders), biometrics (app lock, handled entirely by the OS).
+- **Sharing:** we do not sell or share your data. No ads, no tracking, no analytics.
+- **Deletion:** delete all invoices or your account and all its cloud data from Profile inside the app. Uninstalling removes on-device data.
+- **Children:** not directed to children under 13.
+- **Contact:** in-app “Contact us”, or https://github.com/Hem797/damani/issues
