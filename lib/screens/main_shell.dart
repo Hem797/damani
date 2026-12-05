@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../data/backup.dart';
+import '../data/cloud.dart';
 import '../data/device.dart';
 import '../data/lock.dart';
 import '../data/reminders.dart';
@@ -931,12 +932,12 @@ class ProfileTab extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([store, Cloud.instance]), builder: (context, _) => _build(context));
 
   Widget _build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final cloud = Cloud.instance;
     Widget stat(String n, String l) => Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(n, style: AppText.h2.copyWith(fontSize: 18, height: 26 / 18)), Text(l, style: AppText.caption)]));
-    void soon() => Device.toast(context, 'هذي الميزة قادمة في التحديث الجاي', icon: Icons.schedule_rounded);
     final reminders = store.products.where((p) => p.reminders.isNotEmpty && p.status != WarrantyStatus.expired).length;
     return ListView(
       padding: const EdgeInsets.only(bottom: 130),
@@ -964,10 +965,10 @@ class ProfileTab extends StatelessWidget {
                     Expanded(
                       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(store.displayName, style: AppText.h2.copyWith(fontSize: 19, color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        if (store.phone.isNotEmpty)
-                          PhoneText(store.phoneDisplay, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85)))
+                        if (cloud.signedIn)
+                          Text(cloud.user?.email ?? '', textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85)))
                         else
-                          Text('حساب زائر', style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
+                          Text(cloud.enabled ? 'بدون حساب — على هذا الجوال' : 'على هذا الجوال', style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
                       ]),
                     ),
                     CircleIconButton(Icons.edit_outlined, size: 40, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false, onTap: () => _editName(context)),
@@ -997,9 +998,21 @@ class ProfileTab extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Column(children: [
-            _group('العائلة والمشاركة', [_tile(Icons.family_restroom_rounded, 'المشاركة العائلية', tone: Tone.coral, value: 'قريبًا', last: true, onTap: soon)]),
             _group('البيانات والأمان', [
-              _tile(Icons.cloud_done_outlined, 'بياناتك محفوظة على جهازك', sub: '${store.products.length} فاتورة · تُحفظ تلقائيًا'),
+              if (cloud.signedIn)
+                _tile(cloud.lastError != null ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, 'الحفظ السحابي',
+                    sub: cloud.syncing
+                        ? 'جاري المزامنة...'
+                        : cloud.lastError != null
+                            ? 'ما تمت المزامنة — اضغط للمحاولة'
+                            : cloud.lastSync != null
+                                ? 'آخر مزامنة ${fmtTime(cloud.lastSync!)} · ${store.products.length} فاتورة'
+                                : '${store.products.length} فاتورة',
+                    onTap: cloud.syncing ? null : () => cloud.pull())
+              else if (cloud.enabled)
+                _tile(Icons.cloud_upload_outlined, 'احفظ فواتيرك في السحابة', sub: 'سجّل بإيميلك وترجع فواتيرك لو غيّرت جوالك', onTap: () => Navigator.of(context).pushNamed(Routes.login))
+              else
+                _tile(Icons.phone_android_rounded, 'بياناتك محفوظة على جوالك', sub: '${store.products.length} فاتورة · تُحفظ تلقائيًا'),
               _tile(Icons.fingerprint_rounded, 'قفل التطبيق بالبصمة', sub: 'يُطلب عند فتح التطبيق', toggle: store.biometric, onToggle: (v) async {
                 if (!await AppLock.available()) {
                   if (context.mounted) Device.toast(context, 'جهازك ما يدعم القفل بالبصمة', icon: Icons.error_outline_rounded);
@@ -1042,17 +1055,53 @@ class ProfileTab extends StatelessWidget {
                     children: [Text('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', style: AppText.caption.copyWith(height: 1.7))],
                   )),
               _tile(Icons.delete_outline_rounded, 'حذف كل الفواتير', danger: true, onTap: () async {
-                if (await _confirm(context, 'حذف كل الفواتير؟', 'بتنحذف كل الفواتير وطلبات الضمان من جهازك، وما تقدر ترجعها.', 'حذف', danger: true)) store.clearAll();
+                if (await _confirm(context, 'حذف كل الفواتير؟', cloud.signedIn ? 'بتنحذف كل الفواتير وطلبات الضمان من جوالك ومن حسابك في السحابة، وما تقدر ترجعها.' : 'بتنحذف كل الفواتير وطلبات الضمان من جهازك، وما تقدر ترجعها.', 'حذف', danger: true)) store.clearAll();
               }),
-              _tile(Icons.logout_rounded, 'تسجيل الخروج', danger: true, last: true, onTap: () {
+              if (cloud.signedIn)
+                _tile(Icons.person_remove_outlined, 'حذف الحساب', danger: true, onTap: () => _deleteAccount(context)),
+              _tile(Icons.logout_rounded, 'تسجيل الخروج', danger: true, last: true, onTap: () async {
+                if (cloud.signedIn) {
+                  if (!await _confirm(context, 'تسجيل الخروج؟', 'فواتيرك محفوظة في حسابك وبتنمسح من هذا الجوال، وترجع لما تسجّل دخول. الصور ما تنحفظ في السحابة، فاحفظ نسخة احتياطية إذا تبيها.', 'خروج', danger: true)) return;
+                  await cloud.signOut();
+                  store.clearAll();
+                }
                 store.logout();
-                Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+                if (context.mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
               }),
             ]),
           ]),
         ),
       ],
     );
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final c = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('حذف الحساب نهائيًا؟', style: AppText.h3),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('بنحذف حسابك وكل فواتيرك من السحابة ومن هذا الجوال، وما تقدر ترجعها. اكتب كلمة المرور للتأكيد:', style: AppText.body.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: 12),
+          TextField(controller: c, obscureText: true, autofocus: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(hintText: 'كلمة المرور')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء', style: AppText.title.copyWith(color: AppColors.textSecondary))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: Text('حذف الحساب', style: AppText.title.copyWith(color: AppColors.danger500))),
+        ],
+      ),
+    );
+    if (password == null || password.isEmpty || !context.mounted) return;
+    try {
+      await Cloud.instance.deleteAccount(password);
+      store.clearAll();
+      store.logout();
+      if (context.mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+    } catch (e) {
+      if (context.mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
+    }
   }
 
   static const _themeLabels = {'system': 'حسب الجوال', 'light': 'فاتح', 'dark': 'داكن'};

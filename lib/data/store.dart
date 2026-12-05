@@ -23,7 +23,10 @@ class AppStore extends ChangeNotifier {
   Set<String> _read = {};
 
   String userName = '';
-  String phone = '';
+  String email = '';
+
+  /// البيانات الحالية هي التجريبية وما تعدّلت (ما ترتفع للسحابة).
+  bool isDemo = false;
   bool loggedIn = false;
   bool onboarded = false;
   bool biometric = false;
@@ -48,13 +51,15 @@ class AppStore extends ChangeNotifier {
     if (raw == null) {
       _products = DemoData.seed();
       _saveProducts();
+      _setDemo(true);
     } else {
       _products = [for (final j in jsonDecode(raw) as List) Product.fromJson(j as Map<String, dynamic>)];
     }
     _claims = [for (final j in jsonDecode(p.getString('claims') ?? '[]') as List) Claim.fromJson(j as Map<String, dynamic>)];
     _read = (p.getStringList('read') ?? const []).toSet();
     userName = p.getString('userName') ?? '';
-    phone = p.getString('phone') ?? '';
+    email = p.getString('email') ?? '';
+    isDemo = p.getBool('isDemo') ?? false;
     loggedIn = p.getBool('loggedIn') ?? false;
     onboarded = p.getBool('onboarded') ?? false;
     biometric = p.getBool('biometric') ?? false;
@@ -67,11 +72,16 @@ class AppStore extends ChangeNotifier {
     final p = _prefs;
     if (p == null) return;
     p.setString('userName', userName);
-    p.setString('phone', phone);
+    p.setString('email', email);
     p.setBool('loggedIn', loggedIn);
     p.setBool('onboarded', onboarded);
     p.setBool('biometric', biometric);
     p.setString('themeMode', themeMode);
+  }
+
+  void _setDemo(bool v) {
+    isDemo = v;
+    _prefs?.setBool('isDemo', v);
   }
 
   String newId() => DateTime.now().microsecondsSinceEpoch.toString();
@@ -83,8 +93,8 @@ class AppStore extends ChangeNotifier {
     _saveUser();
   }
 
-  void login({required String phone, String? name}) {
-    this.phone = phone;
+  void login({required String email, String? name}) {
+    this.email = email;
     if (name != null && name.trim().isNotEmpty) userName = name.trim();
     loggedIn = true;
     onboarded = true;
@@ -93,7 +103,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void loginAsGuest() {
-    phone = '';
+    email = '';
     if (userName.isEmpty) userName = 'ضيف';
     loggedIn = true;
     onboarded = true;
@@ -128,12 +138,7 @@ class AppStore extends ChangeNotifier {
   String get displayName => userName.isEmpty ? 'مستخدم ضماني' : userName;
   String get initial => displayName.characters.first;
 
-  /// رقم الجوال بصيغة ‎+966 55 123 4821.
-  String get phoneDisplay {
-    final d = phone.replaceAll(RegExp(r'\D'), '');
-    if (d.length != 9) return phone;
-    return '+966 ${d.substring(0, 2)} ${d.substring(2, 5)} ${d.substring(5)}';
-  }
+
 
   // ─────────────────────────────── الفواتير ───────────────────────────────
 
@@ -145,12 +150,14 @@ class AppStore extends ChangeNotifier {
   }
 
   void add(Product p) {
+    _setDemo(false);
     _products.add(p);
     _saveProducts();
     notifyListeners();
   }
 
   void update(Product p) {
+    _setDemo(false);
     final i = _products.indexWhere((x) => x.id == p.id);
     if (i < 0) return;
     _products[i] = p;
@@ -159,6 +166,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void remove(String id) {
+    _setDemo(false);
     _products.removeWhere((x) => x.id == id);
     _claims.removeWhere((c) => c.productId == id);
     _saveProducts();
@@ -168,6 +176,7 @@ class AppStore extends ChangeNotifier {
 
   /// يرجّع البيانات التجريبية من جديد (من صفحة حسابي).
   void resetDemo() {
+    _setDemo(true);
     _products = DemoData.seed();
     _claims = [];
     _read = {};
@@ -178,6 +187,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void clearAll() {
+    _setDemo(false);
     _products = [];
     _claims = [];
     _saveProducts();
@@ -185,10 +195,15 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  String exportJson() => const JsonEncoder.withIndent('  ').convert({
-        'products': [for (final x in _products) x.toJson()],
-        'claims': [for (final x in _claims) x.toJson()],
-      });
+  /// يستبدل كل البيانات (من السحابة).
+  void replaceAll(Iterable<Map<String, dynamic>> products, Iterable<Map<String, dynamic>> claims) {
+    _products = [for (final j in products) Product.fromJson(j)];
+    _claims = [for (final j in claims) Claim.fromJson(j)];
+    _setDemo(false);
+    _saveProducts();
+    _saveClaims();
+    notifyListeners();
+  }
 
   /// بيانات النسخة الاحتياطية (بدون الصور).
   Map<String, dynamic> backupData() => {
@@ -215,6 +230,7 @@ class AppStore extends ChangeNotifier {
     ];
     _products = products;
     _claims = claims;
+    _setDemo(false);
     final name = (j['user'] as Map?)?['name'];
     if (name is String && name.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) userName = name;
     _saveProducts();
@@ -297,12 +313,14 @@ class AppStore extends ChangeNotifier {
   int get openClaims => _claims.where((c) => !c.done).length;
 
   void addClaim(Claim c) {
+    _setDemo(false);
     _claims.add(c);
     _saveClaims();
     notifyListeners();
   }
 
   void advanceClaim(String id) {
+    _setDemo(false);
     final i = _claims.indexWhere((c) => c.id == id);
     if (i < 0 || _claims[i].done) return;
     _claims[i] = _claims[i].withStage(_claims[i].stage + 1);

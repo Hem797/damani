@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'data/cloud.dart';
 import 'data/lock.dart';
 import 'data/reminders.dart';
 import 'data/store.dart';
@@ -16,6 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
   await store.load();
+  await Cloud.instance.init();
   await Reminders.init();
   Reminders.onOpen = (id) => navigatorKey.currentState?.pushNamed(Routes.details, arguments: id);
   Reminders.reschedule(store.products);
@@ -31,7 +33,7 @@ class Routes {
   static const splash = '/';
   static const onboarding = '/onboarding';
   static const login = '/login';
-  static const otp = '/otp';
+  static const privacy = '/privacy';
   static const home = '/home';
   static const invoices = '/invoices';
   static const stats = '/stats';
@@ -122,8 +124,8 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
         page = const OnboardingScreen();
       case Routes.login:
         page = const LoginScreen();
-      case Routes.otp:
-        page = OtpScreen(phone: s.arguments is String ? s.arguments as String : store.phone);
+      case Routes.privacy:
+        page = const PrivacyScreen();
       case Routes.home:
         page = MainShell(initialTab: 0, addedProductId: s.arguments is String ? s.arguments as String : null);
       case Routes.invoices:

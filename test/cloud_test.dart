@@ -1,0 +1,80 @@
+import 'package:damani/data/cloud.dart';
+import 'package:damani/data/store.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Product _p(String id, String name) => Product(id: id, name: name, store: 'متجر', category: 'إلكترونيات', price: 500, purchased: today, warrantyMonths: 12, addedAt: today);
+
+Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 1400));
+
+void main() {
+  late FakeFirebaseFirestore db;
+  late MockFirebaseAuth auth;
+  final user = MockUser(uid: 'u1', email: 'ali@example.com', displayName: 'علي');
+
+  Future<List<String>> remoteNames() async => [for (final d in (await db.collection('users').doc('u1').collection('products').get()).docs) d['name'] as String]..sort();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await store.load(); // جوال جديد: بيانات تجريبية
+    db = FakeFirebaseFirestore();
+    auth = MockFirebaseAuth(mockUser: user);
+    Cloud.instance.attach(auth, db);
+  });
+
+  tearDown(() => Cloud.instance.signOut());
+
+  test('البيانات التجريبية ما ترتفع، والفواتير الجديدة ترتفع وتنحذف', () async {
+    expect(store.isDemo, isTrue);
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    expect(store.email, 'ali@example.com');
+    expect(await remoteNames(), isEmpty);
+
+    store.add(_p('n1', 'شاشة'));
+    await _settle();
+    expect(await remoteNames(), ['شاشة']);
+
+    store.update(_p('n1', 'شاشة 27'));
+    await _settle();
+    expect(await remoteNames(), ['شاشة 27']);
+
+    store.remove('n1');
+    await _settle();
+    expect(await remoteNames(), isEmpty);
+  });
+
+  test('جوال جديد: الفواتير ترجع من الحساب بدل التجريبية', () async {
+    await db.collection('users').doc('u1').set({'name': 'علي'});
+    await db.collection('users').doc('u1').collection('products').doc('r1').set(_p('r1', 'ثلاجة').toJson());
+
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    expect(store.products.map((p) => p.name), ['ثلاجة']);
+    expect(store.isDemo, isFalse);
+    expect(store.userName, 'علي');
+  });
+
+  test('الدمج: فواتير الجوال ترتفع وفواتير الحساب تنزل', () async {
+    store.clearAll();
+    store.add(_p('l1', 'مكيف'));
+    await db.collection('users').doc('u1').collection('products').doc('r1').set(_p('r1', 'ثلاجة').toJson());
+
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    expect(store.products.map((p) => p.name).toSet(), {'مكيف', 'ثلاجة'});
+    expect(await remoteNames(), ['ثلاجة', 'مكيف']);
+  });
+
+  test('حذف الحساب يمسح بياناته من السحابة', () async {
+    store.clearAll();
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    store.add(_p('n1', 'شاشة'));
+    await _settle();
+    expect(await remoteNames(), ['شاشة']);
+
+    await Cloud.instance.deleteAccount('secret123');
+    expect(await remoteNames(), isEmpty);
+    expect((await db.collection('users').doc('u1').get()).exists, isFalse);
+    expect(Cloud.instance.signedIn, isFalse);
+  });
+}

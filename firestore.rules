@@ -1,0 +1,26 @@
+rules_version = '2';
+
+// قواعد حماية قاعدة بيانات ضماني:
+// كل مستخدم يقرأ ويكتب بياناته هو بس (users/{uid})، وأي شي ثاني ممنوع.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'updatedAt'])
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 80));
+
+      match /{collection}/{docId} {
+        allow read, delete: if isOwner(uid) && collection in ['products', 'claims'];
+        allow create, update: if isOwner(uid)
+          && collection in ['products', 'claims']
+          && request.resource.data.id == docId
+          && request.resource.data.keys().size() <= 40;
+      }
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

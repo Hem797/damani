@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../data/cloud.dart';
+import '../data/device.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
@@ -7,6 +9,8 @@ import '../widgets/ui.dart';
 
 // ─────────────────────────────── تسجيل الدخول ───────────────────────────────
 
+/// الدخول بالإيميل وكلمة المرور (حساب حقيقي في Firebase) أو البدء بدون حساب.
+/// إذا Firebase مو مربوط، تظهر خانة الاسم فقط والبيانات تنحفظ على الجوال.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -14,17 +18,85 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _phone = TextEditingController(text: _pretty(store.phone));
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController(text: store.userName == 'ضيف' ? '' : store.userName);
+  final _email = TextEditingController(text: store.email);
+  final _password = TextEditingController();
+  bool _signup = false;
+  bool _hide = true;
+  bool _busy = false;
 
-  static String _pretty(String d) => d.length == 9 ? '${d.substring(0, 2)} ${d.substring(2, 5)} ${d.substring(5)}' : d;
-  String get _digits => _phone.text.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^(966|0)'), '');
-  bool get _valid => _digits.length == 9 && _digits.startsWith('5');
+  /// لمعاينة شكل شاشة الحساب بدون Firebase: --dart-define=DAMANI_PREVIEW_CLOUD=true
+  static const _preview = bool.fromEnvironment('DAMANI_PREVIEW_CLOUD');
+  bool get _cloud => Cloud.instance.enabled || _preview;
 
   @override
   void dispose() {
-    _phone.dispose();
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
+
+  void _goHome() => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    if (!_cloud) {
+      store.login(email: '', name: _name.text);
+      _goHome();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      if (_signup) {
+        await Cloud.instance.signUp(_name.text, _email.text, _password.text);
+      } else {
+        await Cloud.instance.signIn(_email.text, _password.text);
+      }
+      if (!mounted) return;
+      if (_signup) Device.toast(context, 'أرسلنا لك رابط تأكيد على إيميلك');
+      _goHome();
+    } catch (e) {
+      if (mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _forgot() async {
+    final email = _email.text.trim();
+    if (!_emailOk(email)) {
+      Device.toast(context, 'اكتب إيميلك أول، وبعدين اضغط «نسيت كلمة المرور»', icon: Icons.info_outline_rounded);
+      return;
+    }
+    try {
+      await Cloud.instance.resetPassword(email);
+      if (mounted) Device.toast(context, 'إذا الإيميل مسجّل، بيوصلك رابط تغيير كلمة المرور');
+    } catch (e) {
+      if (mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
+    }
+  }
+
+  static bool _emailOk(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(v.trim());
+
+  InputDecoration _deco(String hint, IconData icon, {Widget? suffix}) => InputDecoration(
+        hintText: hint,
+        hintStyle: AppText.body.copyWith(color: AppColors.textTertiary),
+        prefixIcon: Icon(icon, color: AppColors.textTertiary, size: 20),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: AppColors.surface,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        errorStyle: AppText.caption.copyWith(color: AppColors.danger500),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.border)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.primary500, width: 1.5)),
+        errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.danger500)),
+        focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.danger500, width: 1.5)),
+      );
+
+  Widget _label(String t) => Padding(padding: const EdgeInsets.only(bottom: 6, top: 12), child: Text(t, style: AppText.captionMedium));
 
   @override
   Widget build(BuildContext context) {
@@ -58,9 +130,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         Text('ضماني', style: AppText.h1.copyWith(fontSize: 28, height: 1.4, color: Colors.white)),
                         const SizedBox(height: 10),
                         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          _trust(Icons.lock_rounded, 'بياناتك مشفّرة'),
+                          _trust(Icons.lock_rounded, 'بياناتك لك وحدك'),
                           const SizedBox(width: 8),
-                          _trust(Icons.cloud_done_rounded, 'نسخ احتياطي'),
+                          _trust(Icons.cloud_done_rounded, Cloud.instance.enabled || _LoginScreenState._preview ? 'حفظ سحابي' : 'نسخ احتياطي'),
                         ]),
                       ]),
                     ),
@@ -68,68 +140,113 @@ class _LoginScreenState extends State<LoginScreen> {
                 ]),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('أهلًا بك', style: AppText.h1),
-                  Text('سجّل دخولك برقم جوالك للمتابعة', style: AppText.body.copyWith(color: AppColors.textSecondary)),
-                  const SizedBox(height: 18),
-                  Text('رقم الجوال', style: AppText.captionMedium),
-                  const SizedBox(height: 6),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Container(
-                      height: 54,
-                      padding: const EdgeInsets.fromLTRB(6, 0, 14, 0),
-                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.primary500, width: 1.5)),
-                      child: Row(children: [
-                        Container(
-                          height: 42,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(10)),
-                          child: Row(children: [Text('+966', style: AppText.title.copyWith(fontSize: 14)), Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: _phone,
-                            keyboardType: TextInputType.phone,
-                            onChanged: (_) => setState(() {}),
-                            style: AppText.title.copyWith(fontSize: 16, letterSpacing: 0.5),
-                            decoration: const InputDecoration(border: InputBorder.none, hintText: '5X XXX XXXX', isDense: true),
-                          ),
-                        ),
-                        if (_valid) const Icon(Icons.check_circle_rounded, color: AppColors.success500, size: 22),
-                      ]),
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                child: Form(
+                  key: _form,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(!_cloud ? 'أهلًا بك' : _signup ? 'حساب جديد' : 'أهلًا بك', style: AppText.h1),
+                    Text(
+                      !_cloud
+                          ? 'اكتب اسمك وابدأ — فواتيرك تنحفظ على جوالك'
+                          : _signup
+                              ? 'سجّل بإيميلك عشان فواتيرك تنحفظ في السحابة وترجع لو غيّرت جوالك'
+                              : 'سجّل دخولك بإيميلك للمتابعة',
+                      style: AppText.body.copyWith(color: AppColors.textSecondary),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  AppButton('إرسال رمز التحقق', onPressed: _valid ? () => Navigator.of(context).pushNamed(Routes.otp, arguments: _digits) : null),
-                  const SizedBox(height: 18),
-                  Row(children: [
-                    Expanded(child: Divider(color: AppColors.muted)),
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('أو', style: AppText.caption.copyWith(color: AppColors.textTertiary))),
-                    Expanded(child: Divider(color: AppColors.muted)),
+                    const SizedBox(height: 6),
+                    if (!_cloud || _signup) ...[
+                      _label('الاسم'),
+                      TextFormField(
+                        controller: _name,
+                        textInputAction: TextInputAction.next,
+                        style: AppText.bodyMedium,
+                        decoration: _deco('مثال: عبدالله الشهري', Icons.person_outline_rounded),
+                        validator: (v) => (v ?? '').trim().length < 2 ? 'اكتب اسمك' : null,
+                      ),
+                    ],
+                    if (_cloud) ...[
+                      _label('الإيميل'),
+                      TextFormField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
+                        textDirection: TextDirection.ltr,
+                        style: AppText.bodyMedium,
+                        decoration: _deco('name@example.com', Icons.alternate_email_rounded),
+                        validator: (v) => _emailOk(v ?? '') ? null : 'اكتب إيميل صحيح',
+                      ),
+                      _label('كلمة المرور'),
+                      TextFormField(
+                        controller: _password,
+                        obscureText: _hide,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password],
+                        textDirection: TextDirection.ltr,
+                        style: AppText.bodyMedium,
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: _deco(_signup ? '8 أحرف على الأقل' : '••••••••', Icons.lock_outline_rounded,
+                            suffix: IconButton(
+                              tooltip: _hide ? 'إظهار' : 'إخفاء',
+                              icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.textTertiary, size: 20),
+                              onPressed: () => setState(() => _hide = !_hide),
+                            )),
+                        validator: (v) {
+                          final t = v ?? '';
+                          if (!_signup) return t.isEmpty ? 'اكتب كلمة المرور' : null;
+                          if (t.length < 8) return 'كلمة المرور لازم تكون 8 أحرف على الأقل';
+                          if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'\d').hasMatch(t)) return 'خلها فيها حروف وأرقام';
+                          return null;
+                        },
+                      ),
+                      if (!_signup)
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton(onPressed: _forgot, child: Text('نسيت كلمة المرور؟', style: AppText.captionMedium.copyWith(color: AppColors.primary600))),
+                        )
+                      else
+                        const SizedBox(height: 14),
+                    ] else
+                      const SizedBox(height: 18),
+                    AppButton(
+                      _busy ? 'لحظة...' : !_cloud ? 'ابدأ' : _signup ? 'إنشاء الحساب' : 'تسجيل الدخول',
+                      onPressed: _busy ? null : _submit,
+                    ),
+                    if (_cloud) ...[
+                      const SizedBox(height: 10),
+                      Center(
+                        child: TextButton(
+                          onPressed: _busy ? null : () => setState(() => _signup = !_signup),
+                          child: Text.rich(TextSpan(children: [
+                            TextSpan(text: _signup ? 'عندك حساب؟ ' : 'ما عندك حساب؟ ', style: AppText.body.copyWith(color: AppColors.textSecondary)),
+                            TextSpan(text: _signup ? 'سجّل دخول' : 'أنشئ حساب', style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary600)),
+                          ])),
+                        ),
+                      ),
+                      Row(children: [
+                        Expanded(child: Divider(color: AppColors.muted)),
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('أو', style: AppText.caption.copyWith(color: AppColors.textTertiary))),
+                        Expanded(child: Divider(color: AppColors.muted)),
+                      ]),
+                      const SizedBox(height: 14),
+                      AppButton('المتابعة بدون حساب', kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () {
+                        store.loginAsGuest();
+                        _goHome();
+                      }),
+                    ],
                   ]),
-                  const SizedBox(height: 18),
-                  AppButton('المتابعة كزائر', kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () {
-                    store.loginAsGuest();
-                    Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
-                  }),
-                ]),
+                ),
               ),
               const Spacer(),
               Padding(
                 padding: EdgeInsets.fromLTRB(30, 16, 30, 16 + MediaQuery.paddingOf(context).bottom),
-                child: Text.rich(
-                  TextSpan(children: [
-                    const TextSpan(text: 'بالمتابعة، أنت توافق على '),
-                    TextSpan(text: 'الشروط والأحكام', style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600)),
-                    const TextSpan(text: ' و'),
-                    TextSpan(text: 'سياسة الخصوصية', style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600)),
-                  ]),
-                  textAlign: TextAlign.center,
-                  style: AppText.caption.copyWith(color: AppColors.textTertiary, height: 19 / 12),
-                ),
+                child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text('بالمتابعة، أنت توافق على ', style: AppText.caption.copyWith(color: AppColors.textTertiary)),
+                  InkWell(
+                    onTap: () => Navigator.of(context).pushNamed(Routes.privacy),
+                    child: Text('الشروط وسياسة الخصوصية', style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
               ),
             ]),
           ),
@@ -148,209 +265,43 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 }
 
-// ─────────────────────────────── رمز التحقق ───────────────────────────────
+// ─────────────────────────────── الخصوصية ───────────────────────────────
 
-class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key, this.phone = ''});
-  final String phone;
-  @override
-  State<OtpScreen> createState() => _OtpScreenState();
-}
+class PrivacyScreen extends StatelessWidget {
+  const PrivacyScreen({super.key});
 
-class _OtpScreenState extends State<OtpScreen> {
-  String _code = '';
-  int _seconds = 60;
-
-  @override
-  void initState() {
-    super.initState();
-    _tick();
-  }
-
-  Future<void> _tick() async {
-    while (mounted && _seconds > 0) {
-      await Future<void>.delayed(const Duration(seconds: 1));
-      if (mounted) setState(() => _seconds--);
-    }
-  }
-
-  void _press(String k) {
-    setState(() {
-      if (k == '⌫') {
-        if (_code.isNotEmpty) _code = _code.substring(0, _code.length - 1);
-      } else if (k.isNotEmpty && _code.length < 4) {
-        _code += k;
-      }
-    });
-    if (_code.length == 4) Future<void>.delayed(const Duration(milliseconds: 250), () => mounted ? _confirm() : null);
-  }
-
-  bool _busy = false;
-
-  /// نسخة المشروع: أي رمز من 4 أرقام يقبل (الربط مع خدمة رسائل SMS في مرحلة لاحقة).
-  Future<void> _confirm() async {
-    if (_busy) return;
-    _busy = true;
-    var name = store.userName;
-    if (name.isEmpty || name == 'ضيف') name = await _askName() ?? '';
-    if (!mounted) return;
-    store.login(phone: widget.phone, name: name);
-    Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
-  }
-
-  Future<String?> _askName() {
-    final c = TextEditingController();
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      isDismissible: false,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 18, 20, 16 + MediaQuery.viewInsetsOf(ctx).bottom + MediaQuery.paddingOf(ctx).bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('وش نناديك؟', style: AppText.h2),
-          Text('اسمك يظهر في الرئيسية وفي طلبات الضمان', style: AppText.caption),
-          const SizedBox(height: 14),
-          TextField(
-            controller: c,
-            autofocus: true,
-            style: AppText.bodyMedium,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (v) => Navigator.of(ctx).pop(v),
-            decoration: InputDecoration(
-              hintText: 'مثال: عبدالله الشهري',
-              filled: true,
-              fillColor: AppColors.bg,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-            ),
-          ),
-          const SizedBox(height: 14),
-          AppButton('متابعة', onPressed: () => Navigator.of(ctx).pop(c.text)),
-        ]),
-      ),
-    );
-  }
+  static const _sections = [
+    ('وش نحفظ؟', 'فواتيرك وبيانات الضمان وطلبات الصيانة اللي تضيفها، واسمك. الصور (الفواتير وبطاقات الضمان) تنحفظ داخل التطبيق على جوالك فقط.'),
+    ('وين تنحفظ؟', 'على جوالك دائمًا. وإذا سجّلت بإيميلك، تنحفظ نسخة من بياناتك (بدون الصور) في حسابك على Google Firebase عشان ترجع لو غيّرت جوالك.'),
+    ('مين يقدر يشوفها؟', 'أنت بس. قواعد الحماية في قاعدة البيانات تمنع أي حساب ثاني من قراءة بياناتك أو تعديلها، والاتصال مشفّر.'),
+    ('ما نبيع ولا نشارك', 'ما نشارك بياناتك مع أي جهة، وما فيه إعلانات ولا تتبّع.'),
+    ('الكاميرا والصور', 'نستخدم الكاميرا لمسح رمز QR وتصوير الفاتورة فقط، وقت ما تطلب أنت.'),
+    ('البصمة', 'قفل البصمة يتم بالكامل عن طريق نظام جوالك، وما توصلنا بصمتك أبدًا.'),
+    ('حذف بياناتك', 'تقدر تحذف كل فواتيرك من «حسابي ← حذف كل الفواتير»، وتحذف حسابك وكل بياناته من السحابة من «حسابي ← حذف الحساب».'),
+  ];
 
   @override
-  Widget build(BuildContext context) {
-    const subs = {'2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ'};
-    const rows = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', '⌫']];
-    final mm = '00:${_seconds.toString().padLeft(2, '0')}';
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
-          const TopBar(title: ''),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(20)),
-                  child: Icon(Icons.sms_rounded, size: 32, color: AppColors.primary600),
-                ),
-                const SizedBox(height: 16),
-                Text('أدخل رمز التحقق', style: AppText.h1),
-                Text('أرسلنا رمزًا من 4 أرقام إلى رقم جوالك (أي 4 أرقام في نسخة المشروع)', style: AppText.body.copyWith(color: AppColors.textSecondary)),
-                const SizedBox(height: 8),
-                Row(children: [
-                  Container(
-                    height: 32,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.border)),
-                    child: PhoneText(widget.phone.length == 9 ? '+966 ${widget.phone.substring(0, 2)} ${widget.phone.substring(2, 5)} ${widget.phone.substring(5)}' : '+966', style: AppText.title.copyWith(fontSize: 14)),
-                  ),
-                  const SizedBox(width: 10),
-                  InkWell(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Row(children: [Icon(Icons.edit_outlined, size: 16, color: AppColors.primary600), const SizedBox(width: 4), Text('تعديل', style: AppText.captionMedium.copyWith(color: AppColors.primary600))]),
-                  ),
-                ]),
-                const SizedBox(height: 22),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    for (var i = 0; i < 4; i++) _box(i < _code.length ? _code[i] : '', i == _code.length || (i == 3 && _code.length == 4)),
-                  ]),
-                ),
-                const SizedBox(height: 18),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.timer_outlined, size: 18, color: AppColors.textTertiary),
-                  const SizedBox(width: 6),
-                  if (_seconds > 0)
-                    Text.rich(TextSpan(children: [const TextSpan(text: 'إعادة الإرسال بعد '), TextSpan(text: mm, style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary600))]), style: AppText.caption.copyWith(fontSize: 13))
-                  else
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _seconds = 60);
-                        _tick();
-                      },
-                      child: Text('إعادة إرسال الرمز', style: AppText.captionMedium.copyWith(color: AppColors.primary600)),
-                    ),
-                ]),
-              ]),
-            ),
-          ),
-          Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 14), child: AppButton('تأكيد والدخول', onPressed: _code.length == 4 ? _confirm : null)),
-          Container(
-            color: AppColors.keypad,
-            padding: EdgeInsets.fromLTRB(6, 8, 6, 8 + MediaQuery.paddingOf(context).bottom),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Column(children: [
-                for (final r in rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: Row(children: [
-                      for (final k in r) ...[
-                        Expanded(child: _key(k, subs[k])),
-                        if (k != r.last) const SizedBox(width: 6),
-                      ],
-                    ]),
-                  ),
-              ]),
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _box(String d, bool focus) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 62,
-        height: 64,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: focus ? AppColors.primary600 : AppColors.primary200, width: focus ? 2 : 1.5),
-          boxShadow: focus ? const [BoxShadow(color: Color(0x4713957E), blurRadius: 14, offset: Offset(0, 4))] : null,
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          backgroundColor: AppColors.bg,
+          surfaceTintColor: Colors.transparent,
+          title: Text('الشروط وسياسة الخصوصية', style: AppText.h3),
+          iconTheme: IconThemeData(color: AppColors.textPrimary),
         ),
-        child: Text(d, style: AppText.h1.copyWith(fontSize: 26)),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            for (final (title, body) in _sections)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: AppText.title),
+                  const SizedBox(height: 4),
+                  Text(body, style: AppText.body.copyWith(color: AppColors.textSecondary)),
+                ]),
+              ),
+            Text('ضماني — مشروع مقرر تطوير تطبيقات الأندرويد، جامعة القصيم.', style: AppText.caption),
+          ],
+        ),
       );
-
-  Widget _key(String k, String? sub) {
-    final plain = k == '⌫' || k.isEmpty;
-    return Material(
-      color: plain ? Colors.transparent : Colors.white,
-      borderRadius: BorderRadius.circular(10),
-      elevation: plain ? 0 : 0.6,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: k.isEmpty ? null : () => _press(k),
-        child: SizedBox(
-          height: 48,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (k == '⌫') const Icon(Icons.backspace_outlined, size: 22) else Text(k, style: AppText.h2.copyWith(fontSize: 22, fontWeight: FontWeight.w500, height: 1.15)),
-            if (sub != null) Text(sub, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w600, letterSpacing: 1, color: AppColors.textTertiary)),
-          ]),
-        ),
-      ),
-    );
-  }
 }
