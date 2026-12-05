@@ -106,7 +106,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                           child: SizedBox(
                             height: 54,
                             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              const Icon(Icons.fingerprint_rounded, color: AppColors.primary700),
+                              Icon(Icons.fingerprint_rounded, color: AppColors.primary700),
                               const SizedBox(width: 8),
                               Text('فتح التطبيق', style: AppText.button.copyWith(color: AppColors.primary700)),
                             ]),

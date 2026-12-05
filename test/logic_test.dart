@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:damani/data/backup.dart';
 import 'package:damani/data/reminders.dart';
+import 'package:damani/theme/app_theme.dart';
 import 'package:damani/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -136,5 +140,38 @@ void main() {
       final plan = Reminders.plan([p], now: DateTime(2026, 6, 2));
       expect(plan.single.$1, DateTime(2026, 6, 7, 10));
     });
+  });
+
+  group('النسخة الاحتياطية', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('تصدير ثم استرجاع يرجّع نفس الفواتير وطلبات الضمان', () async {
+      await store.load();
+      final first = store.products.first;
+      store.addClaim(Claim(id: 'c1', productId: first.id, issue: 'ما يشتغل', description: '', via: 'واتساب', createdAt: DateTime(2026, 1, 1)));
+      final json = jsonEncode(await Backup.build());
+      final count = store.products.length;
+      store.clearAll();
+      expect(store.products, isEmpty);
+      final n = await Backup.restore(json);
+      expect(n, count);
+      expect(store.byId(first.id)?.name, first.name);
+      expect(store.claims.single.issue, 'ما يشتغل');
+    });
+
+    test('يرفض ملف مو من ضماني', () async {
+      await store.load();
+      expect(() => Backup.restore('{"hello":1}'), throwsA(isA<BackupError>()));
+      expect(() => Backup.restore('not json'), throwsA(isA<BackupError>()));
+    });
+  });
+
+  test('ألوان الوضع الليلي تتغير', () {
+    AppTheme.build(false);
+    final light = AppColors.surface;
+    AppTheme.build(true);
+    expect(AppColors.surface, isNot(light));
+    expect(AppText.body.color, AppColors.textPrimary);
+    AppTheme.build(false);
   });
 }

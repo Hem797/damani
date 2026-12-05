@@ -72,7 +72,7 @@ class _ShieldPainter extends CustomPainter {
 // ─────────────────────────────── Basics ───────────────────────────────
 
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 20, this.onTap, this.color = AppColors.surface});
+  AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 20, this.onTap, Color? color}) : color = color ?? AppColors.surface;
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
@@ -178,7 +178,7 @@ class AppButton extends StatelessWidget {
 }
 
 class CircleIconButton extends StatelessWidget {
-  const CircleIconButton(this.icon, {super.key, this.onTap, this.size = 44, this.iconSize = 22, this.bg = AppColors.surface, this.color = AppColors.textPrimary, this.bordered = true, this.badge});
+  CircleIconButton(this.icon, {super.key, this.onTap, this.size = 44, this.iconSize = 22, Color? bg, Color? color, this.bordered = true, this.badge}) : bg = bg ?? AppColors.surface, color = color ?? AppColors.textPrimary;
   final IconData icon;
   final VoidCallback? onTap;
   final double size, iconSize;
@@ -189,7 +189,7 @@ class CircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final btn = Material(
       color: bg,
-      shape: CircleBorder(side: bordered ? const BorderSide(color: AppColors.border) : BorderSide.none),
+      shape: CircleBorder(side: bordered ? BorderSide(color: AppColors.border) : BorderSide.none),
       child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox.square(dimension: size, child: Icon(icon, size: iconSize, color: color))),
     );
     if (badge == null) return btn;
@@ -226,7 +226,7 @@ class SectionHeader extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(children: [
                 Text(action!, style: AppText.captionMedium.copyWith(color: AppColors.primary600)),
-                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary600),
+                Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary600),
               ]),
             ),
           ),
@@ -262,7 +262,7 @@ class TopBar extends StatelessWidget {
 }
 
 class ProgressLine extends StatelessWidget {
-  const ProgressLine({super.key, required this.value, this.color = AppColors.primary600, this.track = AppColors.divider, this.height = 6});
+  ProgressLine({super.key, required this.value, Color? color, Color? track, this.height = 6}) : color = color ?? AppColors.primary600, track = track ?? AppColors.divider;
   final double value;
   final Color color, track;
   final double height;
@@ -275,7 +275,7 @@ class ProgressLine extends StatelessWidget {
 
 /// مبلغ بالريال: الرقم + «ر.س».
 class Money extends StatelessWidget {
-  const Money(this.amount, {super.key, this.size = 15, this.weight = FontWeight.w700, this.color = AppColors.textPrimary, this.decimals = 0, this.currencySize});
+  Money(this.amount, {super.key, this.size = 15, this.weight = FontWeight.w700, Color? color, this.decimals = 0, this.currencySize}) : color = color ?? AppColors.textPrimary;
   final double amount;
   final double size;
   final FontWeight weight;
@@ -304,7 +304,7 @@ class AppToggle extends StatelessWidget {
           width: 46,
           height: 28,
           padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: value ? AppColors.primary600 : const Color(0xFFD3DBD8), borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: value ? AppColors.primary600 : AppColors.muted, borderRadius: BorderRadius.circular(14)),
           child: AnimatedAlign(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
@@ -333,7 +333,7 @@ class SelectChip extends StatelessWidget {
     final fg = selected ? Colors.white : AppColors.textSecondary;
     return Material(
       color: selected ? AppColors.primary600 : AppColors.surface,
-      shape: StadiumBorder(side: selected ? BorderSide.none : const BorderSide(color: AppColors.border)),
+      shape: StadiumBorder(side: selected ? BorderSide.none : BorderSide(color: AppColors.border)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
@@ -378,7 +378,7 @@ class InfoRow extends StatelessWidget {
             valueWidget ?? Text(value ?? '', style: AppText.bodyMedium),
           ]),
         ),
-        if (!last) const Divider(height: 1, color: AppColors.divider),
+        if (!last) Divider(height: 1, color: AppColors.divider),
       ]);
 }
 
@@ -412,7 +412,7 @@ class InvoiceRow extends StatelessWidget {
               ]),
             ]),
           ),
-          if (!last) const Divider(height: 1, indent: 72, endIndent: 14, color: AppColors.divider),
+          if (!last) Divider(height: 1, indent: 72, endIndent: 14, color: AppColors.divider),
         ]),
       );
 }
@@ -507,7 +507,7 @@ class BottomActionBar extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(color: AppColors.surface, boxShadow: AppShadows.sheet),
+        decoration: BoxDecoration(color: AppColors.surface, boxShadow: AppShadows.sheet),
         padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.paddingOf(context).bottom),
         child: child,
       );

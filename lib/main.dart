@@ -46,8 +46,52 @@ class Routes {
   static const notifications = '/notifications';
 }
 
-class DamaniApp extends StatelessWidget {
+class DamaniApp extends StatefulWidget {
   const DamaniApp({super.key});
+  @override
+  State<DamaniApp> createState() => _DamaniAppState();
+}
+
+class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
+  late bool _dark = _wantDark();
+
+  bool _wantDark() => switch (store.themeMode) {
+        'dark' => true,
+        'light' => false,
+        _ => WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    store.addListener(_sync);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    store.removeListener(_sync);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() => _sync();
+
+  /// إذا تغير الوضع (فاتح/داكن) نعيد رسم كل الشاشات المفتوحة بالألوان الجديدة.
+  void _sync() {
+    final d = _wantDark();
+    if (d == _dark) return;
+    setState(() => _dark = d);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      void mark(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(mark);
+      }
+
+      (context as Element).visitChildren(mark);
+    });
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -55,7 +99,7 @@ class DamaniApp extends StatelessWidget {
         navigatorKey: navigatorKey,
         builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()),
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
+        theme: AppTheme.build(_dark),
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [

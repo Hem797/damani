@@ -153,7 +153,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
           bottom: 0,
           child: Container(
             padding: EdgeInsets.fromLTRB(20, 12, 20, 14 + bottom),
-            decoration: const BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
             child: AnimatedSize(
               duration: const Duration(milliseconds: 200),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -196,7 +196,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
     if (d != null) {
       final when = d.date == null ? '' : ' · ${fmtDate(d.date!)} · ${fmtTime(d.date!)}';
       return Row(children: [
-        Container(width: 48, height: 48, decoration: const BoxDecoration(color: AppColors.success50, shape: BoxShape.circle), child: const Icon(Icons.check_circle_rounded, color: AppColors.success500, size: 28)),
+        Container(width: 48, height: 48, decoration: BoxDecoration(color: AppColors.success50, shape: BoxShape.circle), child: const Icon(Icons.check_circle_rounded, color: AppColors.success500, size: 28)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -206,7 +206,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
         ),
         Money(d.total ?? 0, size: 16),
         const SizedBox(width: 4),
-        IconButton(onPressed: _retry, tooltip: 'إعادة المسح', icon: const Icon(Icons.refresh_rounded, color: AppColors.textTertiary)),
+        IconButton(onPressed: _retry, tooltip: 'إعادة المسح', icon: Icon(Icons.refresh_rounded, color: AppColors.textTertiary)),
       ]);
     }
     final (icon, tone, title, sub) = _invalid
@@ -445,7 +445,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         valueWidget: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(value, textDirection: ltr ? TextDirection.ltr : null, style: AppText.title.copyWith(fontSize: 14)),
           const SizedBox(width: 6),
-          const Icon(Icons.check_circle_rounded, size: 16, color: AppColors.primary500),
+          Icon(Icons.check_circle_rounded, size: 16, color: AppColors.primary500),
         ]),
       );
 
@@ -468,7 +468,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
           fillColor: AppColors.surface,
           contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 14),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: error ? AppColors.danger500 : AppColors.border)),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary500, width: 1.5)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.primary500, width: 1.5)),
         ),
       ),
     ]);
@@ -476,7 +476,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   Widget _photoTile(String title, String sub, String? path, ValueChanged<String> onPicked) => Material(
         color: AppColors.bg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.primary300, width: 1.5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: AppColors.primary300, width: 1.5)),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () async {
@@ -491,7 +491,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 child: SizedBox(
                   width: 48,
                   height: 48,
-                  child: path == null ? const ColoredBox(color: AppColors.surface, child: Icon(Icons.add_a_photo_outlined, color: AppColors.primary600)) : AttachmentImage(path),
+                  child: path == null ? ColoredBox(color: AppColors.surface, child: Icon(Icons.add_a_photo_outlined, color: AppColors.primary600)) : AttachmentImage(path),
                 ),
               ),
               const SizedBox(width: 12),
@@ -547,7 +547,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Padding(
                       padding: EdgeInsets.only(top: _qr ? 10 : 0, bottom: _qr ? 2 : 14),
-                      child: Row(children: [const Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('بيانات الفاتورة', style: AppText.title)]),
+                      child: Row(children: [Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('بيانات الفاتورة', style: AppText.title)]),
                     ),
                     if (_qr) ...[
                       _auto('المتجر', _d.store ?? '-'),
@@ -567,7 +567,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                             const SizedBox(height: 6),
                             Material(
                               color: AppColors.surface,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.border)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: AppColors.border)),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: _pickDate,
@@ -575,7 +575,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                                   height: 52,
                                   child: Row(children: [
                                     const SizedBox(width: 12),
-                                    const Icon(Icons.event_outlined, size: 20, color: AppColors.textTertiary),
+                                    Icon(Icons.event_outlined, size: 20, color: AppColors.textTertiary),
                                     const SizedBox(width: 8),
                                     Expanded(child: Text(fmtDate(_date), style: AppText.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
                                   ]),
@@ -595,7 +595,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 const SizedBox(height: 16),
                 AppCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [const Icon(Icons.inventory_2_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('معلومات المنتج', style: AppText.title)]),
+                    Row(children: [Icon(Icons.inventory_2_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('معلومات المنتج', style: AppText.title)]),
                     const SizedBox(height: 14),
                     _field(_name, 'اسم المنتج', iconFor(_name.text, categories[_category]), hint: 'مثال: شاشة ألعاب 27 بوصة', required: true),
                     const SizedBox(height: 14),
@@ -635,7 +635,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(color: AppColors.gold100, borderRadius: BorderRadius.circular(12)),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Icon(Icons.info_rounded, size: 18, color: AppColors.gold700),
+                          Icon(Icons.info_rounded, size: 18, color: AppColors.gold700),
                           const SizedBox(width: 8),
                           Expanded(child: Text('الحد الأدنى لضمان الأجهزة الكهربائية والإلكترونية في المملكة سنتان.', style: AppText.caption.copyWith(fontWeight: FontWeight.w500, color: AppColors.gold700))),
                         ]),
@@ -643,10 +643,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     ],
                     const SizedBox(height: 8),
                     Row(children: [
-                      const Icon(Icons.event_available_outlined, size: 18, color: AppColors.primary600),
+                      Icon(Icons.event_available_outlined, size: 18, color: AppColors.primary600),
                       const SizedBox(width: 6),
                       Text.rich(
-                        TextSpan(children: [const TextSpan(text: 'ينتهي الضمان في '), TextSpan(text: fmtDate(_ends), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary700))]),
+                        TextSpan(children: [const TextSpan(text: 'ينتهي الضمان في '), TextSpan(text: fmtDate(_ends), style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary700))]),
                         style: AppText.captionMedium.copyWith(fontSize: 13),
                       ),
                     ]),
@@ -660,7 +660,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 AppCard(
                   child: Column(children: [
                     Row(children: [
-                      const Icon(Icons.notifications_active_outlined, size: 20, color: AppColors.primary600),
+                      Icon(Icons.notifications_active_outlined, size: 20, color: AppColors.primary600),
                       const SizedBox(width: 10),
                       Expanded(child: Text('ذكّرني قبل انتهاء الضمان', style: AppText.title.copyWith(fontSize: 14))),
                       AppToggle(value: _remind, onChanged: (v) => setState(() => _remind = v)),
@@ -674,9 +674,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         ],
                       ]),
                     ],
-                    const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: AppColors.divider)),
+                    Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: AppColors.divider)),
                     Row(children: [
-                      const Icon(Icons.assignment_return_outlined, size: 20, color: AppColors.primary600),
+                      Icon(Icons.assignment_return_outlined, size: 20, color: AppColors.primary600),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -737,8 +737,8 @@ class SuccessScreen extends StatelessWidget {
               child: Stack(children: [
                 dot(60, 70, 10, AppColors.gold500), dot(300, 60, 8, AppColors.chartIndigo), dot(86, 210, 7, AppColors.chartCoral), dot(272, 200, 10, AppColors.primary500),
                 dot(40, 140, 6, AppColors.primary500, true), dot(316, 130, 6, AppColors.gold500, true), dot(250, 40, 6, AppColors.chartCoral, true), dot(120, 30, 7, AppColors.primary200),
-                Positioned(left: 70, top: 40, child: Container(width: 220, height: 220, decoration: const BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle))),
-                Positioned(left: 100, top: 70, child: Container(width: 160, height: 160, decoration: const BoxDecoration(color: AppColors.primary100, shape: BoxShape.circle))),
+                Positioned(left: 70, top: 40, child: Container(width: 220, height: 220, decoration: BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle))),
+                Positioned(left: 100, top: 70, child: Container(width: 160, height: 160, decoration: BoxDecoration(color: AppColors.primary100, shape: BoxShape.circle))),
                 Positioned(
                   left: 125,
                   top: 95,
@@ -766,7 +766,7 @@ class SuccessScreen extends StatelessWidget {
               Text.rich(
                 TextSpan(children: [
                   const TextSpan(text: 'أضفنا '),
-                  TextSpan(text: p.name, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  TextSpan(text: p.name, style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                   TextSpan(text: firstReminder == null ? ' إلى فواتيرك.' : ' إلى فواتيرك، وسنذكّرك قبل انتهاء الضمان بـ ${daysWord(firstReminder)}.'),
                 ]),
                 textAlign: TextAlign.center,
@@ -935,7 +935,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
 
     final (statusText, statusColor) = switch (p.status) {
       WarrantyStatus.active => ('الضمان ساري · باقي ${daysWord(p.daysLeft)}', AppColors.success500),
-      WarrantyStatus.expiring => ('الضمان ساري · باقي ${daysWord(p.daysLeft)} فقط', const Color(0xFFB86A04)),
+      WarrantyStatus.expiring => ('الضمان ساري · باقي ${daysWord(p.daysLeft)} فقط', AppColors.warningText),
       WarrantyStatus.expired => ('الضمان منتهي — غالبًا الصيانة بمقابل', AppColors.danger500),
     };
     final included = ['الفاتورة', if (p.warrantyImage != null) 'بطاقة الضمان', 'بيانات المنتج', if (hasDetails) 'وصف المشكلة'];
@@ -1019,7 +1019,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
                             width: 96,
                             decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.primary300, width: 1.5)),
                             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              const Icon(Icons.add_a_photo_outlined, color: AppColors.primary600),
+                              Icon(Icons.add_a_photo_outlined, color: AppColors.primary600),
                               const SizedBox(height: 4),
                               Text('إضافة صورة', style: AppText.label.copyWith(fontSize: 10, color: AppColors.primary600)),
                             ]),
@@ -1033,7 +1033,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
                 AppCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Container(width: 48, height: 56, decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.description_outlined, color: AppColors.primary600, size: 28)),
+                      Container(width: 48, height: 56, decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(10)), child: Icon(Icons.description_outlined, color: AppColors.primary600, size: 28)),
                       const SizedBox(width: 12),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('رسالة الطلب جاهزة', style: AppText.title), Text('فيها كل بيانات الفاتورة والضمان', style: AppText.caption)])),
                       CircleIconButton(
@@ -1060,7 +1060,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
                           height: 26,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(13)),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.check_rounded, size: 14, color: AppColors.primary600), const SizedBox(width: 4), Text(x, style: AppText.label.copyWith(color: AppColors.primary700))]),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.check_rounded, size: 14, color: AppColors.primary600), const SizedBox(width: 4), Text(x, style: AppText.label.copyWith(color: AppColors.primary700))]),
                         ),
                     ]),
                   ]),
@@ -1130,7 +1130,7 @@ class TrackingScreen extends StatelessWidget {
               padding: EdgeInsets.only(top: 3, bottom: last ? 0 : 14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: AppText.title.copyWith(fontSize: 14, color: state == 2 ? AppColors.textTertiary : AppColors.textPrimary)),
-                if (time != null) Text(time, style: AppText.caption.copyWith(color: state == 1 ? const Color(0xFF9A5B05) : AppColors.textSecondary)),
+                if (time != null) Text(time, style: AppText.caption.copyWith(color: state == 1 ? AppColors.warningText : AppColors.textSecondary)),
               ]),
             ),
           ),
@@ -1267,7 +1267,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
           color: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: u ? BorderSide.none : const BorderSide(color: AppColors.border)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: u ? BorderSide.none : BorderSide(color: AppColors.border)),
           elevation: u ? 1 : 0,
           shadowColor: const Color(0x2210201D),
           child: InkWell(
@@ -1282,7 +1282,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Expanded(child: Text(n.title, style: AppText.title.copyWith(fontSize: 14, height: 20 / 14))),
-                      if (u) Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle)),
+                      if (u) Container(width: 8, height: 8, decoration: BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle)),
                     ]),
                     const SizedBox(height: 3),
                     Text(n.body, style: AppText.caption.copyWith(height: 19 / 12)),
@@ -1311,7 +1311,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 child: Container(
                   height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(children: [const Icon(Icons.done_all_rounded, size: 16, color: AppColors.primary700), const SizedBox(width: 4), Text('قراءة الكل', style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.primary700))]),
+                  child: Row(children: [Icon(Icons.done_all_rounded, size: 16, color: AppColors.primary700), const SizedBox(width: 4), Text('قراءة الكل', style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.primary700))]),
                 ),
               ),
             ),

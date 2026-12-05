@@ -86,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           height: 42,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(10)),
-                          child: Row(children: [Text('+966', style: AppText.title.copyWith(fontSize: 14)), const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
+                          child: Row(children: [Text('+966', style: AppText.title.copyWith(fontSize: 14)), Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -106,9 +106,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   AppButton('إرسال رمز التحقق', onPressed: _valid ? () => Navigator.of(context).pushNamed(Routes.otp, arguments: _digits) : null),
                   const SizedBox(height: 18),
                   Row(children: [
-                    const Expanded(child: Divider(color: Color(0xFFD3DBD8))),
+                    Expanded(child: Divider(color: AppColors.muted)),
                     Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('أو', style: AppText.caption.copyWith(color: AppColors.textTertiary))),
-                    const Expanded(child: Divider(color: Color(0xFFD3DBD8))),
+                    Expanded(child: Divider(color: AppColors.muted)),
                   ]),
                   const SizedBox(height: 18),
                   AppButton('المتابعة كزائر', kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () {
@@ -250,7 +250,7 @@ class _OtpScreenState extends State<OtpScreen> {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(color: AppColors.primary50, borderRadius: BorderRadius.circular(20)),
-                  child: const Icon(Icons.sms_rounded, size: 32, color: AppColors.primary600),
+                  child: Icon(Icons.sms_rounded, size: 32, color: AppColors.primary600),
                 ),
                 const SizedBox(height: 16),
                 Text('أدخل رمز التحقق', style: AppText.h1),
@@ -267,7 +267,7 @@ class _OtpScreenState extends State<OtpScreen> {
                   const SizedBox(width: 10),
                   InkWell(
                     onTap: () => Navigator.of(context).pop(),
-                    child: Row(children: [const Icon(Icons.edit_outlined, size: 16, color: AppColors.primary600), const SizedBox(width: 4), Text('تعديل', style: AppText.captionMedium.copyWith(color: AppColors.primary600))]),
+                    child: Row(children: [Icon(Icons.edit_outlined, size: 16, color: AppColors.primary600), const SizedBox(width: 4), Text('تعديل', style: AppText.captionMedium.copyWith(color: AppColors.primary600))]),
                   ),
                 ]),
                 const SizedBox(height: 22),
@@ -279,10 +279,10 @@ class _OtpScreenState extends State<OtpScreen> {
                 ),
                 const SizedBox(height: 18),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Icon(Icons.timer_outlined, size: 18, color: AppColors.textTertiary),
+                  Icon(Icons.timer_outlined, size: 18, color: AppColors.textTertiary),
                   const SizedBox(width: 6),
                   if (_seconds > 0)
-                    Text.rich(TextSpan(children: [const TextSpan(text: 'إعادة الإرسال بعد '), TextSpan(text: mm, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary600))]), style: AppText.caption.copyWith(fontSize: 13))
+                    Text.rich(TextSpan(children: [const TextSpan(text: 'إعادة الإرسال بعد '), TextSpan(text: mm, style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary600))]), style: AppText.caption.copyWith(fontSize: 13))
                   else
                     TextButton(
                       onPressed: () {
@@ -297,7 +297,7 @@ class _OtpScreenState extends State<OtpScreen> {
           ),
           Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 14), child: AppButton('تأكيد والدخول', onPressed: _code.length == 4 ? _confirm : null)),
           Container(
-            color: const Color(0xFFE3E8E6),
+            color: AppColors.keypad,
             padding: EdgeInsets.fromLTRB(6, 8, 6, 8 + MediaQuery.paddingOf(context).bottom),
             child: Directionality(
               textDirection: TextDirection.ltr,
@@ -347,7 +347,7 @@ class _OtpScreenState extends State<OtpScreen> {
           height: 48,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (k == '⌫') const Icon(Icons.backspace_outlined, size: 22) else Text(k, style: AppText.h2.copyWith(fontSize: 22, fontWeight: FontWeight.w500, height: 1.15)),
-            if (sub != null) Text(sub, style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w600, letterSpacing: 1, color: AppColors.textTertiary)),
+            if (sub != null) Text(sub, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w600, letterSpacing: 1, color: AppColors.textTertiary)),
           ]),
         ),
       ),

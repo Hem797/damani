@@ -165,7 +165,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onPressed: _login,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: AppColors.surface,
-                        side: const BorderSide(color: AppColors.border),
+                        side: BorderSide(color: AppColors.border),
                         shape: const StadiumBorder(),
                         minimumSize: const Size(0, 36),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -228,7 +228,7 @@ class _IlloFrame extends StatelessWidget {
           width: 360,
           height: 270,
           child: Stack(clipBehavior: Clip.none, children: [
-            Positioned(left: 55, top: 10, child: Container(width: 250, height: 250, decoration: const BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle))),
+            Positioned(left: 55, top: 10, child: Container(width: 250, height: 250, decoration: BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle))),
             Positioned(
               left: 33,
               top: -12,
@@ -291,7 +291,7 @@ class _IlloScan extends StatelessWidget {
         _floatCard(left: 212, top: 170, width: 128, child: Row(children: [
           const ProductTile(icon: Icons.payments_outlined, tone: Tone.gold, size: 32, radius: 10),
           const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Money(1149, size: 12, currencySize: 9), Text('الإجمالي', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Money(1149, size: 12, currencySize: 9), Text('الإجمالي', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary))])),
         ])),
         Positioned(
           left: 220,
@@ -372,8 +372,8 @@ class _IlloStats extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Color(0x2410201D), blurRadius: 30, offset: Offset(0, 14))]),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Text('مصروفك الشهري', style: AppText.label.copyWith(color: AppColors.textSecondary)), const Spacer(), const Icon(Icons.more_horiz_rounded, size: 18, color: AppColors.textTertiary)]),
-              const Money(25557, size: 18, currencySize: 11),
+              Row(children: [Text('مصروفك الشهري', style: AppText.label.copyWith(color: AppColors.textSecondary)), const Spacer(), Icon(Icons.more_horiz_rounded, size: 18, color: AppColors.textTertiary)]),
+              Money(25557, size: 18, currencySize: 11),
               const SizedBox(height: 6),
               Expanded(
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -394,14 +394,14 @@ class _IlloStats extends StatelessWidget {
           width: 70,
           height: 70,
           padding: const EdgeInsets.all(9),
-          decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, boxShadow: AppShadows.card),
-          child: CustomPaint(painter: DonutPainter(const [(0.46, AppColors.primary600), (0.34, AppColors.gold500), (0.2, AppColors.chartIndigo)], stroke: 10, gap: 0.04)),
+          decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, boxShadow: AppShadows.card),
+          child: CustomPaint(painter: DonutPainter([(0.46, AppColors.primary600), (0.34, AppColors.gold500), (0.2, AppColors.chartIndigo)], stroke: 10, gap: 0.04)),
         ),
       ),
       _floatCard(left: 212, top: 196, width: 126, child: Row(children: [
         const ProductTile(icon: Icons.savings_outlined, tone: Tone.gold, size: 32, radius: 10),
         const SizedBox(width: 10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('الضريبة', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary)), const Money(3333, size: 12, currencySize: 9)])),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('الضريبة', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary)), Money(3333, size: 12, currencySize: 9)])),
       ])),
     ]);
   }

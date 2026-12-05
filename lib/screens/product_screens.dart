@@ -79,7 +79,7 @@ class ProductDetailsScreen extends StatelessWidget {
     final expiring = status == WarrantyStatus.expiring;
     final expired = status == WarrantyStatus.expired;
     final isNew = p.addedToday;
-    final strong = expired ? AppColors.danger500 : expiring ? const Color(0xFFB86A04) : const Color(0xFF11803A);
+    final strong = expired ? AppColors.danger500 : expiring ? AppColors.warningText : AppColors.successText;
     final ringColor = expired ? AppColors.danger500 : expiring ? AppColors.warning500 : AppColors.success500;
     final panelColor = expired ? AppColors.danger50 : expiring ? AppColors.warning50 : AppColors.success50;
     final remaining = expired ? 0.0 : (p.daysLeft / p.totalDays).clamp(0.03, 1.0);
@@ -138,7 +138,7 @@ class ProductDetailsScreen extends StatelessWidget {
                             ),
                           ])
                         : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            const Icon(Icons.add_a_photo_outlined, color: AppColors.primary600),
+                            Icon(Icons.add_a_photo_outlined, color: AppColors.primary600),
                             const SizedBox(height: 4),
                             Text('إضافة', style: AppText.label.copyWith(fontSize: 11, color: AppColors.primary600)),
                           ]),
@@ -185,7 +185,7 @@ class ProductDetailsScreen extends StatelessWidget {
                 PopupMenuItem(value: 1, child: Row(children: [const Icon(Icons.tag_rounded, size: 20), const SizedBox(width: 10), Text('تعديل الرقم التسلسلي', style: AppText.bodyMedium)])),
                 PopupMenuItem(value: 2, child: Row(children: [const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.danger500), const SizedBox(width: 10), Text('حذف الفاتورة', style: AppText.bodyMedium.copyWith(color: AppColors.danger500))])),
               ],
-              child: const IgnorePointer(child: CircleIconButton(Icons.more_vert_rounded)),
+              child: IgnorePointer(child: CircleIconButton(Icons.more_vert_rounded)),
             ),
           ]),
           Expanded(
@@ -202,10 +202,10 @@ class ProductDetailsScreen extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         child: Row(children: [
-                          const Icon(Icons.build_circle_outlined, color: AppColors.gold700),
+                          Icon(Icons.build_circle_outlined, color: AppColors.gold700),
                           const SizedBox(width: 10),
                           Expanded(child: Text('طلب صيانة مفتوح: ${claimStages[openClaim.stage]}', style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.gold700))),
-                          const Icon(Icons.chevron_left_rounded, color: AppColors.gold700),
+                          Icon(Icons.chevron_left_rounded, color: AppColors.gold700),
                         ]),
                       ),
                     ),
@@ -281,7 +281,7 @@ class ProductDetailsScreen extends StatelessWidget {
                   child: Column(children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 10, bottom: 2),
-                      child: Row(children: [const Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('بيانات الفاتورة', style: AppText.title)]),
+                      child: Row(children: [Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary600), const SizedBox(width: 8), Text('بيانات الفاتورة', style: AppText.title)]),
                     ),
                     InfoRow('المبلغ الإجمالي', valueWidget: Money(p.price, size: 14, decimals: 2)),
                     InfoRow('ضريبة القيمة المضافة', valueWidget: Money(p.vatAmount, size: 14, weight: FontWeight.w600, decimals: 2)),
@@ -295,7 +295,7 @@ class ProductDetailsScreen extends StatelessWidget {
                 AppCard(
                   child: Column(children: [
                     Row(children: [
-                      const Icon(Icons.attach_file_rounded, size: 20, color: AppColors.primary600),
+                      Icon(Icons.attach_file_rounded, size: 20, color: AppColors.primary600),
                       const SizedBox(width: 8),
                       Expanded(child: Text('المرفقات', style: AppText.title)),
                       Text(attachments == 0 ? 'لا يوجد' : attachments == 1 ? 'ملف واحد' : '$attachments ملف', style: AppText.caption.copyWith(color: AppColors.textTertiary)),
@@ -343,7 +343,7 @@ class ProductDetailsScreen extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => Device.whatsapp(_summary(p)),
-                  child: const SizedBox.square(dimension: 52, child: Icon(Icons.ios_share_rounded, color: AppColors.primary700)),
+                  child: SizedBox.square(dimension: 52, child: Icon(Icons.ios_share_rounded, color: AppColors.primary700)),
                 ),
               ),
             ]),

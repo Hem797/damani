@@ -49,13 +49,13 @@ class Device {
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.photo_camera_outlined, color: AppColors.primary600),
+              leading: Icon(Icons.photo_camera_outlined, color: AppColors.primary600),
               title: Text('التقاط بالكاميرا', style: AppText.bodyMedium),
               onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.photo_library_outlined, color: AppColors.primary600),
+              leading: Icon(Icons.photo_library_outlined, color: AppColors.primary600),
               title: Text('اختيار من المعرض', style: AppText.bodyMedium),
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
             ),
@@ -105,7 +105,7 @@ class AttachmentImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget broken(_, __, ___) => Container(color: AppColors.bg, child: const Icon(Icons.broken_image_outlined, color: AppColors.textTertiary));
+    Widget broken(_, __, ___) => Container(color: AppColors.bg, child: Icon(Icons.broken_image_outlined, color: AppColors.textTertiary));
     if (kIsWeb || path.startsWith('http') || path.startsWith('blob:')) return Image.network(path, fit: fit, errorBuilder: broken);
     return Image.file(File(path), fit: fit, errorBuilder: broken);
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/backup.dart';
 import '../data/device.dart';
 import '../data/lock.dart';
 import '../data/reminders.dart';
@@ -108,7 +109,7 @@ class _BottomNav extends StatelessWidget {
         Positioned.fill(
           top: 20,
           child: Container(
-            decoration: const BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(22)), boxShadow: AppShadows.nav),
+            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(22)), boxShadow: AppShadows.nav),
             padding: EdgeInsets.fromLTRB(8, 6, 8, bottom + 16),
             child: Row(children: [tab(0), tab(1), const SizedBox(width: 64), tab(2), tab(3)]),
           ),
@@ -197,7 +198,7 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
                           Text(sub, style: AppText.caption),
                         ]),
                       ),
-                      const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+                      Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                     ]),
                   ),
                 ),
@@ -205,7 +206,7 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
             );
 
         return Container(
-          decoration: const BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(28)), boxShadow: AppShadows.sheet),
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(28)), boxShadow: AppShadows.sheet),
           padding: EdgeInsets.fromLTRB(20, 10, 20, 16 + MediaQuery.paddingOf(ctx).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3))),
@@ -240,7 +241,7 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
         child: Column(children: [
-          Container(width: 72, height: 72, decoration: const BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle), child: Icon(icon, size: 34, color: AppColors.primary500)),
+          Container(width: 72, height: 72, decoration: BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle), child: Icon(icon, size: 34, color: AppColors.primary500)),
           const SizedBox(height: 12),
           Text(title, style: AppText.title, textAlign: TextAlign.center),
           if (sub != null) Text(sub!, style: AppText.caption, textAlign: TextAlign.center),
@@ -522,7 +523,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                       for (final (v, l) in const [(_Sort.newest, 'الأحدث أولًا'), (_Sort.oldest, 'الأقدم أولًا'), (_Sort.priceHigh, 'الأعلى سعرًا'), (_Sort.endingSoon, 'الأقرب انتهاءً')])
                         PopupMenuItem(value: v, child: Row(children: [Icon(v == _sort ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: AppColors.primary600), const SizedBox(width: 10), Text(l, style: AppText.bodyMedium)])),
                     ],
-                    child: const IgnorePointer(child: CircleIconButton(Icons.swap_vert_rounded)),
+                    child: IgnorePointer(child: CircleIconButton(Icons.swap_vert_rounded)),
                   ),
                 ]),
               ),
@@ -534,7 +535,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                     padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
                     decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
                     child: Row(children: [
-                      const Icon(Icons.search_rounded, color: AppColors.textTertiary),
+                      Icon(Icons.search_rounded, color: AppColors.textTertiary),
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
@@ -559,7 +560,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                               ]),
                             ),
                         ],
-                        icon: Badge(isLabelVisible: _category != null, smallSize: 8, backgroundColor: AppColors.gold500, child: const Icon(Icons.tune_rounded, color: AppColors.primary600)),
+                        icon: Badge(isLabelVisible: _category != null, smallSize: 8, backgroundColor: AppColors.gold500, child: Icon(Icons.tune_rounded, color: AppColors.primary600)),
                       ),
                     ]),
                   ),
@@ -591,7 +592,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                           Expanded(
                             child: Text(
                               attention.length == 1 ? 'منتج واحد ينتهي ضمانه خلال 30 يومًا' : attention.length == 2 ? 'منتجان ينتهي ضمانهما خلال 30 يومًا' : '${attention.length} منتجات ينتهي ضمانها خلال 30 يومًا',
-                              style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: const Color(0xFF9A5B05)),
+                              style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.warningText),
                             ),
                           ),
                         ]),
@@ -693,7 +694,7 @@ class _StatsTabState extends State<StatsTab> {
                       height: 40,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: AppColors.border)),
-                      child: Row(children: [Text('$_year', style: AppText.title.copyWith(fontSize: 13)), const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
+                      child: Row(children: [Text('$_year', style: AppText.title.copyWith(fontSize: 13)), Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
                     ),
                   ),
                 ]),
@@ -739,7 +740,7 @@ class _StatsTabState extends State<StatsTab> {
                               child: Row(children: [
                                 Icon(up ? Icons.trending_up_rounded : Icons.trending_down_rounded, size: 16, color: up ? AppColors.warning500 : AppColors.success500),
                                 const SizedBox(width: 2),
-                                Text(compare, style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: up ? const Color(0xFF9A5B05) : AppColors.success500)),
+                                Text(compare, style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: up ? AppColors.warningText : AppColors.success500)),
                               ]),
                             ),
                         ]),
@@ -792,7 +793,7 @@ class _StatsTabState extends State<StatsTab> {
                         Text('اضغط على أي شهر لعرض تفاصيله', style: AppText.caption.copyWith(fontSize: 11, color: AppColors.textTertiary)),
                         const SizedBox(height: 10),
                         Row(children: [
-                          Expanded(child: _kpi(Icons.account_balance_outlined, 'الضريبة المدفوعة', Money(vat, size: 16, color: const Color(0xFF5C3D00)), AppColors.gold100, AppColors.gold700)),
+                          Expanded(child: _kpi(Icons.account_balance_outlined, 'الضريبة المدفوعة', Money(vat, size: 16, color: AppColors.goldText), AppColors.gold100, AppColors.gold700)),
                           const SizedBox(width: 8),
                           Expanded(child: _kpi(Icons.receipt_long_outlined, 'عدد الفواتير', Text(items.length == 1 ? 'فاتورة واحدة' : '${items.length} فاتورة', style: AppText.title.copyWith(fontSize: 16, color: AppColors.primary800)), AppColors.primary50, AppColors.primary700)),
                         ]),
@@ -1006,7 +1007,19 @@ class ProfileTab extends StatelessWidget {
                 }
                 if (await AppLock.authenticate(v ? 'تأكيد تفعيل القفل' : 'تأكيد إيقاف القفل')) store.setBiometric(v);
               }),
-              _tile(Icons.download_outlined, 'تصدير البيانات', value: 'JSON', onTap: () => Device.copy(context, store.exportJson(), message: 'تم نسخ بياناتك — الصقها في ملف أو رسالة')),
+              _tile(Icons.backup_outlined, 'حفظ نسخة احتياطية', sub: 'فواتيرك وصورها في ملف واحد', onTap: () async {
+                final ok = await Backup.export();
+                if (!ok && context.mounted) Device.toast(context, 'ما قدرنا نجهز النسخة، حاول مرة ثانية', icon: Icons.error_outline_rounded);
+              }),
+              _tile(Icons.settings_backup_restore_rounded, 'استرجاع نسخة احتياطية', onTap: () async {
+                if (!await _confirm(context, 'استرجاع نسخة احتياطية؟', 'بنستبدل فواتيرك الحالية بالفواتير اللي في الملف.', 'اختيار الملف')) return;
+                try {
+                  final n = await Backup.import();
+                  if (n != null && context.mounted) Device.toast(context, 'تم استرجاع ${n == 1 ? 'فاتورة واحدة' : '$n فاتورة'}');
+                } on BackupError catch (e) {
+                  if (context.mounted) Device.toast(context, e.message, icon: Icons.error_outline_rounded);
+                }
+              }),
               _tile(Icons.restart_alt_rounded, 'استرجاع البيانات التجريبية', tone: Tone.gold, last: true, onTap: () async {
                 if (await _confirm(context, 'استرجاع البيانات التجريبية؟', 'بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'استرجاع')) store.resetDemo();
               }),
@@ -1016,7 +1029,7 @@ class ProfileTab extends StatelessWidget {
                 Reminders.requestPermission();
                 Navigator.of(context).pushNamed(Routes.notifications);
               }),
-              _tile(Icons.dark_mode_outlined, 'الوضع الليلي', tone: Tone.indigo, value: 'قريبًا', onTap: soon),
+              _tile(Icons.dark_mode_outlined, 'المظهر', tone: Tone.indigo, value: _themeLabels[store.themeMode], onTap: () => _pickTheme(context)),
               _tile(Icons.language_rounded, 'اللغة', tone: Tone.sky, value: 'العربية', last: true),
             ]),
             _group('المساعدة', [
@@ -1040,6 +1053,36 @@ class ProfileTab extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  static const _themeLabels = {'system': 'حسب الجوال', 'light': 'فاتح', 'dark': 'داكن'};
+
+  Future<void> _pickTheme(BuildContext context) async {
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3)))),
+            const SizedBox(height: 12),
+            Text('المظهر', style: AppText.h3),
+            const SizedBox(height: 8),
+            for (final (key, icon) in const [('system', Icons.brightness_auto_rounded), ('light', Icons.light_mode_outlined), ('dark', Icons.dark_mode_outlined)])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(icon, color: AppColors.primary600),
+                title: Text(_themeLabels[key]!, style: AppText.bodyMedium),
+                trailing: store.themeMode == key ? Icon(Icons.check_circle_rounded, color: AppColors.primary600) : null,
+                onTap: () => Navigator.of(ctx).pop(key),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (mode != null) store.setThemeMode(mode);
   }
 
   Widget _group(String title, List<Widget> kids) => Padding(
@@ -1070,10 +1113,10 @@ class ProfileTab extends StatelessWidget {
             if (toggle != null)
               AppToggle(value: toggle, onChanged: (v) => onToggle?.call(v))
             else if (!danger && onTap != null)
-              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
+              Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
           ]),
         ),
-        if (!last) const Divider(height: 1, indent: 50, color: AppColors.divider),
+        if (!last) Divider(height: 1, indent: 50, color: AppColors.divider),
       ]),
     );
   }

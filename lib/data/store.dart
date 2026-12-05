@@ -28,6 +28,9 @@ class AppStore extends ChangeNotifier {
   bool onboarded = false;
   bool biometric = false;
 
+  /// الوضع: system (حسب الجوال) أو light أو dark.
+  String themeMode = 'system';
+
   List<Product> get products => List.unmodifiable(_products);
   List<Claim> get claims => List.unmodifiable(_claims);
 
@@ -55,6 +58,7 @@ class AppStore extends ChangeNotifier {
     loggedIn = p.getBool('loggedIn') ?? false;
     onboarded = p.getBool('onboarded') ?? false;
     biometric = p.getBool('biometric') ?? false;
+    themeMode = p.getString('themeMode') ?? 'system';
   }
 
   void _saveProducts() => _prefs?.setString('products', jsonEncode([for (final x in _products) x.toJson()]));
@@ -67,6 +71,7 @@ class AppStore extends ChangeNotifier {
     p.setBool('loggedIn', loggedIn);
     p.setBool('onboarded', onboarded);
     p.setBool('biometric', biometric);
+    p.setString('themeMode', themeMode);
   }
 
   String newId() => DateTime.now().microsecondsSinceEpoch.toString();
@@ -104,6 +109,12 @@ class AppStore extends ChangeNotifier {
 
   void setBiometric(bool v) {
     biometric = v;
+    _saveUser();
+    notifyListeners();
+  }
+
+  void setThemeMode(String mode) {
+    themeMode = mode;
     _saveUser();
     notifyListeners();
   }
@@ -178,6 +189,40 @@ class AppStore extends ChangeNotifier {
         'products': [for (final x in _products) x.toJson()],
         'claims': [for (final x in _claims) x.toJson()],
       });
+
+  /// بيانات النسخة الاحتياطية (بدون الصور).
+  Map<String, dynamic> backupData() => {
+        'user': {'name': userName},
+        'products': [for (final x in _products) x.toJson()],
+        'claims': [for (final x in _claims) x.toJson()],
+      };
+
+  /// مسارات كل الصور المرفقة (فواتير، بطاقات ضمان، صور الأعطال).
+  Set<String> attachmentPaths() => {
+        for (final p in _products) ...[if (p.invoiceImage != null) p.invoiceImage!, if (p.warrantyImage != null) p.warrantyImage!],
+        for (final c in _claims) ...c.images,
+      };
+
+  /// يستبدل البيانات الحالية بالنسخة. [fix] يعدّل مسار كل صورة لمكانها الجديد.
+  int restoreBackup(Map<String, dynamic> j, String? Function(Object?) fix) {
+    final products = [
+      for (final e in j['products'] as List)
+        Product.fromJson({...(e as Map).cast<String, dynamic>(), 'invoiceImage': fix(e['invoiceImage']), 'warrantyImage': fix(e['warrantyImage'])}),
+    ];
+    final claims = [
+      for (final e in (j['claims'] as List? ?? const []))
+        Claim.fromJson({...(e as Map).cast<String, dynamic>(), 'images': [for (final i in (e['images'] as List? ?? const [])) fix(i) ?? i]}),
+    ];
+    _products = products;
+    _claims = claims;
+    final name = (j['user'] as Map?)?['name'];
+    if (name is String && name.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) userName = name;
+    _saveProducts();
+    _saveClaims();
+    _saveUser();
+    notifyListeners();
+    return products.length;
+  }
 
   List<Product> get newestFirst => [..._products]..sort((a, b) => b.purchased.compareTo(a.purchased));
   List<Product> get recent => newestFirst.take(3).toList();
