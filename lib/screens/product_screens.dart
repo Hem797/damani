@@ -6,6 +6,7 @@ import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
+import '../data/text_clean.dart';
 import 'main_shell.dart' show EmptyState;
 
 /// تفاصيل المنتج والضمان.
@@ -50,14 +51,14 @@ class ProductDetailsScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: Text('الرقم التسلسلي', style: AppText.h3),
-        content: TextField(controller: c, autofocus: true, textDirection: TextDirection.ltr, style: AppText.bodyMedium, onSubmitted: (v) => Navigator.of(ctx).pop(v)),
+        content: TextField(controller: c, autofocus: true, maxLength: TextLimits.serial, decoration: const InputDecoration(counterText: ''), textDirection: TextDirection.ltr, style: AppText.bodyMedium, onSubmitted: (v) => Navigator.of(ctx).pop(v)),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
           TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: const Text('حفظ')),
         ],
       ),
     );
-    if (v != null) store.update(p.copyWith(serial: v.trim()));
+    if (v != null) store.update(p.copyWith(serial: cleanText(v, max: TextLimits.serial)));
   }
 
   @override

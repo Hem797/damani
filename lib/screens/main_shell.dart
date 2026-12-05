@@ -9,6 +9,7 @@ import '../data/reminders.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
+import '../data/text_clean.dart';
 import '../widgets/ui.dart';
 
 /// الهيكل الرئيسي: أربعة أقسام + زر إضافة في المنتصف.
@@ -921,7 +922,7 @@ class ProfileTab extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: Text('تعديل الاسم', style: AppText.h3),
-        content: TextField(controller: c, autofocus: true, style: AppText.bodyMedium, decoration: const InputDecoration(hintText: 'اسمك'), onSubmitted: (v) => Navigator.of(ctx).pop(v)),
+        content: TextField(controller: c, autofocus: true, maxLength: TextLimits.name, style: AppText.bodyMedium, decoration: const InputDecoration(hintText: 'اسمك', counterText: ''), onSubmitted: (v) => Navigator.of(ctx).pop(v)),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
           TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: const Text('حفظ')),

@@ -24,7 +24,7 @@ class AppLock {
     try {
       return await _auth.authenticate(localizedReason: reason, persistAcrossBackgrounding: true);
     } catch (e) {
-      debugPrint('AppLock: $e');
+      debugPrint('AppLock failed: ${e.runtimeType}');
       return false;
     }
   }

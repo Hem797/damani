@@ -22,15 +22,21 @@
 
 1. **إيميل التواصل:** اكتبه في `lib/data/device.dart` (`supportEmail`) وفي `listing.md`.
 2. **Firebase** (اختياري لكن مستحسن): الخطوات في README الرئيسي. بعدها أنشئ حساب تجريبي واكتبه في «ملاحظات المراجعين».
-3. **مفتاح توقيع أندرويد:** عندك ملف `damani-upload.jks` وكلمة المرور.
-   ⚠️ احفظهم في مكان آمن (مثل مدير كلمات المرور). لا ترفعهم على GitHub ولا ترسلهم لأحد.
-   عشان GitHub يوقّع نسخة المتجر تلقائيًا: المستودع ← **Settings ← Secrets and variables ← Actions ← New repository secret**:
-   - `ANDROID_KEYSTORE_BASE64` ← ناتج هذا الأمر على الماك:
-     ```bash
-     base64 -i damani-upload.jks | pbcopy
-     ```
-     (ينسخ النص، والصقه في الخانة)
-   - `ANDROID_KEYSTORE_PASSWORD` ← كلمة المرور
+3. **مفتاح توقيع أندرويد (جاهز على الماك):**
+   - الملف: `~/damani-signing/damani-upload.jks` (برا مجلد المشروع، صلاحيته لصاحب الجهاز بس) — الـ alias: `upload`.
+   - `android/key.properties` يأشّر عليه (متجاهل في git، وفحص الأسرار يمنع رفعه).
+   - بصمة الملف (SHA-256 للملف نفسه): `15be35584e99badafb95c17c62d899864457420e6444c7e9a6a4020a2e435293`
+   - بصمة الشهادة (اللي تطلبها Google Play وFirebase): `EC:38:CE:C7:54:E1:7E:C4:6A:7F:0F:C2:D7:02:AB:42:4B:20:6B:72:D4:1E:2A:98:16:DF:F5:01:E5:69:73:4F`
+   - ⚠️ احفظ نسخة من الملف وكلمة المرور في مدير كلمات المرور. لا ترفعهم على GitHub ولا ترسلهم لأحد.
+
+   عشان GitHub يوقّع نسخة المتجر تلقائيًا، أضف السرّين (مرة وحدة) من الماك:
+   ```bash
+   base64 -i ~/damani-signing/damani-upload.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo Hem797/damani
+   ```
+   ```bash
+   gh secret set ANDROID_KEYSTORE_PASSWORD --repo Hem797/damani
+   ```
+   (الثاني يطلب منك تلصق كلمة المرور.) أو من الموقع: **Settings ← Secrets and variables ← Actions ← New repository secret**.
 
 ---
 
@@ -58,19 +64,21 @@
 1. سجّل في https://developer.apple.com/programs ← ادفع 99 دولار/سنة.
 2. في https://developer.apple.com/account/resources/identifiers سجّل Bundle ID: `sa.edu.qu.damani`.
 3. في https://appstoreconnect.apple.com ← **Apps ← +** ← New App ← الاسم والـ Bundle ID ← اللغة العربية.
-4. على الماك (مرة وحدة): ثبّت **Xcode** من App Store، و**Flutter**، وبعدها:
-   ```bash
-   git clone https://github.com/Hem797/damani && cd damani && flutter pub get
-   ```
-   ```bash
-   open ios/Runner.xcworkspace
-   ```
-   في Xcode: **Runner ← Signing & Capabilities ← Team** ← اختر حسابك.
+4. على الماك (مرة وحدة) — المشروع منسوخ في `~/Desktop/damani` والحزم مثبّتة:
+   - **Xcode ← Settings ← Accounts ← +** ← سجّل بحساب Apple Developer (المدفوع).
+     الموجود الحين على الماك شهادة تطوير لفريق شخصي مجاني (`9F83P7R5B8`)، وهذا ما يرفع على App Store.
+   - افتح المشروع:
+     ```bash
+     open ~/Desktop/damani/ios/Runner.xcworkspace
+     ```
+   - **Runner ← Signing & Capabilities ← Team** ← اختر فريقك المدفوع، وخلّ **Automatically manage signing** شغّال.
+     Xcode يسوي شهادة التوزيع وملف التوقيع بنفسه. احفظ وسوّ commit لتغيير `project.pbxproj` (فيه رقم الفريق بس، مو سر).
 5. ابنِ وارفع:
    ```bash
-   flutter build ipa --release
+   cd ~/Desktop/damani && flutter build ipa --release --build-number=2
    ```
-   افتح الملف الناتج في `build/ios/ipa/` ببرنامج **Transporter** (من App Store) واضغط **Deliver**.
+   (زِد `--build-number` كل رفعة.) افتح الملف الناتج في `build/ios/ipa/` ببرنامج **Transporter** (من App Store) واضغط **Deliver**،
+   أو افتح `build/ios/archive/Runner.xcarchive` في Xcode ← **Distribute App ← App Store Connect**.
 6. في App Store Connect: انسخ النصوص من `listing.md`، وارفع صور `graphics/ios/`، وعبّي «App Privacy» من `forms.md`، واختر النسخة اللي رفعتها ← **Submit for Review**.
 7. تقدر قبل المراجعة تجرّبه أنت وعلي من **TestFlight** (يوصلكم رابط تثبيت عادي).
 
@@ -79,7 +87,10 @@
 ## قائمة مراجعة سريعة
 
 - [x] اسم الحزمة ثابت: `sa.edu.qu.damani`
-- [x] نسخة أندرويد موقّعة بمفتاح خاص (AAB)
+- [x] نسخة أندرويد موقّعة بمفتاح خاص (AAB) — المفتاح على الماك ومتأكد من بصمته
+- [x] مراجعة الأمان (القواعد العشرين): [`docs/security-audit-2026-12-05.md`](../docs/security-audit-2026-12-05.md)
+- [x] قواعد Firestore مشددة ومختبرة (`tests/rules`)
+- [x] النسخ الاحتياطي التلقائي في أندرويد مطفي
 - [x] targetSdk 36 (يوافق شرط Google Play الحالي)
 - [x] أيقونات بكل المقاسات بدون شفافية (شرط أبل)
 - [x] سبب كل إذن مكتوب بالعربي (الكاميرا، الصور، Face ID)
@@ -89,4 +100,7 @@
 - [x] التطبيق يشتغل بدون حساب (المراجعين يقدرون يجربونه)
 - [ ] إيميل التواصل
 - [ ] ربط Firebase + حساب تجريبي للمراجعين
-- [ ] حسابات المطوّر
+- [ ] حسابات المطوّر (وفيها التحقق بخطوتين)
+- [ ] تسجيل حساب Apple Developer في Xcode واختيار الـ Team
+- [ ] إضافة سرّي التوقيع في GitHub Secrets
+- [ ] مسح أمني نهائي بأعلى جهد قبل الإرسال للمراجعة

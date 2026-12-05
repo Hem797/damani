@@ -5,6 +5,7 @@ import '../data/device.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
+import '../data/text_clean.dart';
 import '../widgets/ui.dart';
 
 // ─────────────────────────────── تسجيل الدخول ───────────────────────────────
@@ -82,6 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
   static bool _emailOk(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(v.trim());
 
   InputDecoration _deco(String hint, IconData icon, {Widget? suffix}) => InputDecoration(
+        counterText: '',
         hintText: hint,
         hintStyle: AppText.body.copyWith(color: AppColors.textTertiary),
         prefixIcon: Icon(icon, color: AppColors.textTertiary, size: 20),
@@ -158,16 +160,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       _label('الاسم'),
                       TextFormField(
                         controller: _name,
+                        maxLength: TextLimits.name,
                         textInputAction: TextInputAction.next,
                         style: AppText.bodyMedium,
                         decoration: _deco('مثال: عبدالله الشهري', Icons.person_outline_rounded),
-                        validator: (v) => (v ?? '').trim().length < 2 ? 'اكتب اسمك' : null,
+                        validator: (v) => cleanText(v, max: TextLimits.name).length < 2 ? 'اكتب اسمك' : null,
                       ),
                     ],
                     if (_cloud) ...[
                       _label('الإيميل'),
                       TextFormField(
                         controller: _email,
+                        maxLength: TextLimits.email,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.email],
@@ -179,6 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       _label('كلمة المرور'),
                       TextFormField(
                         controller: _password,
+                        maxLength: 128,
                         obscureText: _hide,
                         textInputAction: TextInputAction.done,
                         autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password],

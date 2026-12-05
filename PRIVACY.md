@@ -14,6 +14,7 @@
 - بدون حساب: كل البيانات على جوالك فقط.
 - مع حساب: تنحفظ نسخة من بياناتك (بدون الصور) في Google Firebase (Authentication وCloud Firestore) عشان ترجع لو غيّرت جوالك. الاتصال مشفّر (HTTPS)، وقواعد قاعدة البيانات تمنع أي حساب غير حسابك من قراءتها أو تعديلها.
 - كلمة المرور يتعامل معها Firebase Authentication مباشرة وتنحفظ مشفّرة، وما نقدر نشوفها.
+- في أندرويد، بيانات التطبيق ما تدخل في النسخ الاحتياطي التلقائي لـ Google ولا تنتقل تلقائيًا للجوال الجديد (حماية لفواتيرك). تنقلها بملف «النسخة الاحتياطية» من داخل التطبيق أو بحسابك.
 
 ## الأذونات
 - **الكاميرا**: لمسح رمز QR وتصوير الفاتورة، وقت ما تطلب أنت فقط.
@@ -45,7 +46,7 @@ Last updated: December 5, 2026
 Damani helps you keep purchase invoices and warranties and reminds you before they expire.
 
 - **Data handled:** invoices and warranty details you enter, repair requests, your name, and your email if you create an account. Photos (invoices, warranty cards) stay on your device only.
-- **Storage:** without an account, everything stays on your device. With an account, a copy of your data (without photos) is stored in Google Firebase (Authentication, Cloud Firestore), encrypted in transit; security rules allow only your account to read or write it. Passwords are handled by Firebase Authentication and are never visible to us.
+- **Storage:** without an account, everything stays on your device. With an account, a copy of your data (without photos) is stored in Google Firebase (Authentication, Cloud Firestore), encrypted in transit; security rules allow only your account to read or write it. Passwords are handled by Firebase Authentication and are never visible to us. On Android, app data is excluded from Google's automatic backup and device transfer; move it with the in-app backup file or your account.
 - **Permissions:** camera (scan QR / photograph invoices, on request), photos (pick an invoice image, on request), notifications (local warranty reminders), biometrics (app lock, handled entirely by the OS).
 - **Sharing:** we do not sell or share your data. No ads, no tracking, no analytics.
 - **Deletion:** delete all invoices or your account and all its cloud data from Profile inside the app. Uninstalling removes on-device data.

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'firebase_config.dart';
 import 'store.dart';
+import 'text_clean.dart';
 
 /// الحساب والحفظ السحابي (Firebase): تسجيل بالإيميل، ومزامنة الفواتير وطلبات الضمان.
 ///
@@ -44,7 +45,7 @@ class Cloud extends ChangeNotifier {
       await Firebase.initializeApp(options: options);
       attach(FirebaseAuth.instance, FirebaseFirestore.instance);
     } catch (e) {
-      debugPrint('Cloud.init: $e');
+      debugPrint('Cloud.init failed: ${e.runtimeType}');
     }
   }
 
@@ -70,7 +71,7 @@ class Cloud extends ChangeNotifier {
   Future<void> signUp(String name, String email, String password) async {
     final cred = await _need().createUserWithEmailAndPassword(email: email.trim(), password: password);
     try {
-      await cred.user?.updateDisplayName(name.trim());
+      await cred.user?.updateDisplayName(cleanText(name, max: TextLimits.name));
       await cred.user?.sendEmailVerification();
     } catch (_) {}
     await _afterSignIn(name: name);
@@ -157,7 +158,7 @@ class Cloud extends ChangeNotifier {
       lastError = null;
     } catch (e) {
       lastError = '$e';
-      debugPrint('Cloud.pull: $e');
+      debugPrint('Cloud.pull failed: ${e.runtimeType}');
     } finally {
       _set(syncing: false);
     }
@@ -209,7 +210,7 @@ class Cloud extends ChangeNotifier {
       lastError = null;
     } catch (e) {
       lastError = '$e';
-      debugPrint('Cloud.push: $e');
+      debugPrint('Cloud.push failed: ${e.runtimeType}');
     }
     notifyListeners();
   }

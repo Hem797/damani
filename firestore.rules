@@ -1,26 +1,81 @@
 rules_version = '2';
 
-// قواعد حماية قاعدة بيانات ضماني:
-// كل مستخدم يقرأ ويكتب بياناته هو بس (users/{uid})، وأي شي ثاني ممنوع.
+// قواعد حماية قاعدة بيانات ضماني (القاعدة 6 و10):
+// - كل مستخدم يقرأ ويكتب بياناته هو بس (users/{uid})، وأي مسار ثاني ممنوع (الافتراضي المنع).
+// - كل مستند لازم يكون بنفس شكل اللي يرسله التطبيق بالضبط: الحقول المعروفة بس، بأنواعها، وبحد للطول.
+// - الاختبارات: tests/rules (npm --prefix tests/rules test).
+// ملاحظة: حدود الطول هنا أوسع من حدود التطبيق (lib/data/text_clean.dart) عشان الحروف العربية والإيموجي.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid} {
       allow read, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['name', 'updatedAt'])
-        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 80));
+        && optString(request.resource.data, 'name', 80)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp);
 
-      match /{collection}/{docId} {
-        allow read, delete: if isOwner(uid) && collection in ['products', 'claims'];
-        allow create, update: if isOwner(uid)
-          && collection in ['products', 'claims']
-          && request.resource.data.id == docId
-          && request.resource.data.keys().size() <= 40;
+      match /products/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validProduct(request.resource.data, docId);
+      }
+
+      match /claims/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validClaim(request.resource.data, docId);
       }
     }
 
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validId(d, docId) {
+      return d.id is string && d.id == docId && docId.size() <= 64;
+    }
+
+    function str(d, k, n) {
+      return d[k] is string && d[k].size() <= n;
+    }
+
+    // حقل اختياري: غايب، أو null، أو نص بحد أقصى
+    function optString(d, k, n) {
+      return !(k in d) || d[k] == null || str(d, k, n);
+    }
+
+    function validProduct(d, docId) {
+      return d.keys().hasOnly(['id', 'name', 'store', 'category', 'price', 'vat', 'purchased', 'addedAt', 'warrantyMonths',
+                               'returnDays', 'invoiceNo', 'vatNo', 'serial', 'invoiceImage', 'warrantyImage', 'reminders', 'fromQr'])
+        && d.keys().hasAll(['id', 'name', 'store', 'category', 'price', 'purchased', 'addedAt', 'warrantyMonths'])
+        && validId(d, docId)
+        && str(d, 'name', 200) && d.name.size() > 0
+        && str(d, 'store', 200)
+        && str(d, 'category', 80)
+        && d.price is number && d.price >= 0 && d.price <= 100000000
+        && (!('vat' in d) || d.vat == null || (d.vat is number && d.vat >= 0))
+        && str(d, 'purchased', 40)
+        && str(d, 'addedAt', 40)
+        && d.warrantyMonths is int && d.warrantyMonths >= 0 && d.warrantyMonths <= 600
+        && (!('returnDays' in d) || (d.returnDays is int && d.returnDays >= 0 && d.returnDays <= 365))
+        && optString(d, 'invoiceNo', 100)
+        && optString(d, 'vatNo', 40)
+        && optString(d, 'serial', 150)
+        && optString(d, 'invoiceImage', 600)
+        && optString(d, 'warrantyImage', 600)
+        && (!('reminders' in d) || (d.reminders is list && d.reminders.size() <= 10))
+        && (!('fromQr' in d) || d.fromQr is bool);
+    }
+
+    function validClaim(d, docId) {
+      return d.keys().hasOnly(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'stage', 'images'])
+        && d.keys().hasAll(['id', 'productId', 'issue', 'description', 'via', 'createdAt'])
+        && validId(d, docId)
+        && str(d, 'productId', 64)
+        && str(d, 'issue', 80)
+        && str(d, 'description', 1000)
+        && str(d, 'via', 80)
+        && str(d, 'createdAt', 40)
+        && (!('stage' in d) || (d.stage is int && d.stage >= 0 && d.stage <= 10))
+        && (!('images' in d) || (d.images is list && d.images.size() <= 20));
     }
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'text_clean.dart';
 
 enum WarrantyStatus { active, expiring, expired }
 
@@ -245,18 +246,19 @@ class Product {
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
         id: j['id'] as String,
-        name: j['name'] as String,
-        store: j['store'] as String,
-        category: j['category'] as String,
+        // النصوص تنظّف هنا لأنها تجي من ملف نسخة احتياطية أو من السحابة (القاعدة 14)
+        name: cleanText(j['name'] as String, max: TextLimits.name),
+        store: cleanText(j['store'] as String, max: TextLimits.store),
+        category: cleanText(j['category'] as String, max: TextLimits.label),
         price: (j['price'] as num).toDouble(),
         vat: (j['vat'] as num?)?.toDouble(),
         purchased: DateTime.parse(j['purchased'] as String),
         addedAt: DateTime.parse(j['addedAt'] as String),
         warrantyMonths: j['warrantyMonths'] as int,
         returnDays: j['returnDays'] as int? ?? 0,
-        invoiceNo: j['invoiceNo'] as String?,
-        vatNo: j['vatNo'] as String?,
-        serial: j['serial'] as String?,
+        invoiceNo: cleanOptional(j['invoiceNo'] as String?, max: TextLimits.invoiceNo),
+        vatNo: cleanOptional(j['vatNo'] as String?, max: TextLimits.vatNo),
+        serial: cleanOptional(j['serial'] as String?, max: TextLimits.serial),
         invoiceImage: j['invoiceImage'] as String?,
         warrantyImage: j['warrantyImage'] as String?,
         reminders: [for (final r in (j['reminders'] as List? ?? const [])) r as int],
@@ -306,9 +308,9 @@ class Claim {
   factory Claim.fromJson(Map<String, dynamic> j) => Claim(
         id: j['id'] as String,
         productId: j['productId'] as String,
-        issue: j['issue'] as String,
-        description: j['description'] as String,
-        via: j['via'] as String,
+        issue: cleanText(j['issue'] as String, max: TextLimits.label),
+        description: cleanMultiline(j['description'] as String, max: TextLimits.description),
+        via: cleanText(j['via'] as String, max: TextLimits.label),
         createdAt: DateTime.parse(j['createdAt'] as String),
         stage: j['stage'] as int? ?? 1,
         images: [for (final i in (j['images'] as List? ?? const [])) i as String],

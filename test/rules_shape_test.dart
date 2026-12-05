@@ -1,0 +1,26 @@
+// الحقول اللي يرسلها التطبيق للسحابة لازم تطابق اللي تسمح فيه firestore.rules بالضبط،
+// عشان أي حقل جديد في النموذج ما ينرفض بصمت من القاعدة (أو تنفتح القاعدة بدون قصد).
+import 'dart:io';
+
+import 'package:damani/data/store.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Set<String> allowed(String rules, String fn) {
+  final body = RegExp('function $fn\\(.*?\\{(.*?)\\n    \\}', dotAll: true).firstMatch(rules)!.group(1)!;
+  final list = RegExp(r'hasOnly\(\[(.*?)\]\)', dotAll: true).firstMatch(body)!.group(1)!;
+  return {for (final m in RegExp(r"'([a-zA-Z]+)'").allMatches(list)) m.group(1)!};
+}
+
+void main() {
+  final rules = File('firestore.rules').readAsStringSync();
+
+  test('حقول الفاتورة = المسموح في validProduct', () {
+    final p = Product(id: '1', name: 'a', store: 'b', category: 'c', price: 1, purchased: DateTime(2026), warrantyMonths: 12, addedAt: DateTime(2026));
+    expect(p.toJson().keys.toSet(), allowed(rules, 'validProduct'));
+  });
+
+  test('حقول طلب الضمان = المسموح في validClaim', () {
+    final c = Claim(id: '1', productId: '1', issue: 'a', description: '', via: 'b', createdAt: DateTime(2026));
+    expect(c.toJson().keys.toSet(), allowed(rules, 'validClaim'));
+  });
+}

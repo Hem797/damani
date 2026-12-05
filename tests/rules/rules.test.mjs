@@ -1,0 +1,135 @@
+// اختبارات firestore.rules (القاعدة 6 و10): كل دور له اختبار، والافتراضي المنع.
+// التشغيل (يحتاج Java و firebase-tools):  npm --prefix tests/rules ci && npm --prefix tests/rules test
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+
+let env;
+
+const product = (over = {}) => ({
+  id: 'p1',
+  name: 'شاشة ألعاب',
+  store: 'عالم التقنية',
+  category: 'إلكترونيات',
+  price: 1149,
+  vat: 149.87,
+  purchased: '2026-11-17T00:00:00.000',
+  addedAt: '2026-11-17T00:00:00.000',
+  warrantyMonths: 24,
+  returnDays: 7,
+  invoiceNo: 'INV-1',
+  vatNo: '310122393500003',
+  serial: null,
+  invoiceImage: '/var/mobile/a.jpg',
+  warrantyImage: null,
+  reminders: [30, 7, 1],
+  fromQr: true,
+  ...over,
+});
+
+const claim = (over = {}) => ({
+  id: 'c1',
+  productId: 'p1',
+  issue: 'ما يشتغل',
+  description: 'طفت فجأة',
+  via: 'واتساب',
+  createdAt: '2026-11-20T00:00:00.000',
+  stage: 1,
+  images: [],
+  ...over,
+});
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    // معرّف مختلف لكل تشغيل عشان التشغيلات المتوازية ما تمسح بيانات بعض
+    projectId: `demo-damani-rules-${Math.random().toString(36).slice(2, 8)}`,
+    firestore: { rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+
+after(async () => env?.cleanup());
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/alice'), { name: 'Alice' });
+    await setDoc(doc(db, 'users/alice/products/p1'), product());
+    await setDoc(doc(db, 'users/alice/claims/c1'), claim());
+  });
+});
+
+const alice = () => env.authenticatedContext('alice').firestore();
+const bob = () => env.authenticatedContext('bob').firestore();
+const guest = () => env.unauthenticatedContext().firestore();
+
+describe('صاحب الحساب', () => {
+  test('يقرأ ويكتب ويحذف بياناته', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice')));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/products')));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/products/p2'), product({ id: 'p2' })));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/claims/c2'), claim({ id: 'c2' })));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice'), { name: 'أليس', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/products/p1')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice')));
+  });
+
+  test('حقل زايد أو ناقص أو بنوع غلط ينرفض', async () => {
+    const db = alice();
+    await assertFails(setDoc(doc(db, 'users/alice/products/p2'), product({ id: 'p2', isAdmin: true })));
+    const { name, ...noName } = product({ id: 'p3' });
+    await assertFails(setDoc(doc(db, 'users/alice/products/p3'), noName));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p4'), product({ id: 'p4', price: '100' })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p5'), product({ id: 'p5', price: -1 })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p6'), product({ id: 'p6', warrantyMonths: 1.5 })));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/c2'), claim({ id: 'c2', stage: 'done' })));
+    await assertFails(setDoc(doc(db, 'users/alice'), { name: 'x', role: 'admin' }));
+  });
+
+  test('النصوص الطويلة تنرفض', async () => {
+    const db = alice();
+    await assertFails(setDoc(doc(db, 'users/alice/products/p2'), product({ id: 'p2', name: 'x'.repeat(201) })));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/c2'), claim({ id: 'c2', description: 'x'.repeat(1001) })));
+    await assertFails(setDoc(doc(db, 'users/alice'), { name: 'x'.repeat(81) }));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/c3'), claim({ id: 'c3', images: Array(21).fill('a') })));
+  });
+
+  test('رقم المستند لازم يطابق id', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/products/p9'), product({ id: 'other' })));
+  });
+
+  test('مجموعة غير معروفة ممنوعة', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/secrets/x'), { id: 'x' }));
+    await assertFails(getDoc(doc(alice(), 'users/alice/secrets/x')));
+  });
+});
+
+describe('مستخدم ثاني', () => {
+  test('ما يقرأ ولا يكتب ولا يحذف بيانات غيره', async () => {
+    const db = bob();
+    await assertFails(getDoc(doc(db, 'users/alice')));
+    await assertFails(getDoc(doc(db, 'users/alice/products/p1')));
+    await assertFails(getDocs(collection(db, 'users/alice/claims')));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p2'), product({ id: 'p2' })));
+    await assertFails(updateDoc(doc(db, 'users/alice'), { name: 'hacked' }));
+    await assertFails(deleteDoc(doc(db, 'users/alice/products/p1')));
+  });
+});
+
+describe('بدون تسجيل دخول', () => {
+  test('ممنوع من كل شي', async () => {
+    const db = guest();
+    await assertFails(getDoc(doc(db, 'users/alice')));
+    await assertFails(getDoc(doc(db, 'users/alice/products/p1')));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p2'), product({ id: 'p2' })));
+  });
+});
+
+describe('الافتراضي المنع', () => {
+  test('أي مسار برا users/{uid} ممنوع حتى لصاحب حساب', async () => {
+    await assertFails(getDoc(doc(alice(), 'config/app')));
+    await assertFails(setDoc(doc(alice(), 'public/x'), { a: 1 }));
+    await assertFails(getDocs(collection(alice(), 'users')));
+  });
+});

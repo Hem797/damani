@@ -50,3 +50,41 @@ app.*.map.json
 # Android build outputs
 /android/build/
 /android/.kotlin/
+
+# ===== أسرار (القاعدة 1 و3) — ولا واحد منها ينرفع =====
+# مفتاح توقيع أندرويد وكلمة مروره (المفتاح نفسه برا المشروع: ~/damani-signing/)
+key.properties
+*.jks
+*.keystore
+# ملفات توقيع أبل
+*.p8
+*.p12
+*.mobileprovision
+# ملفات Firebase (القيم تنكتب في lib/data/firebase_config.dart بدالها)
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*serviceAccount*.json
+# ملفات البيئة
+.env
+.env.*
+!.env.example
+
+# ===== Firebase (المحاكي) =====
+.firebase/
+*-debug.log
+emulator-data/
+node_modules/
+
+# ===== iOS =====
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/flutter_export_environment.sh
+xcuserdata/
+DerivedData/
+
+# ===== أندرويد =====
+**/android/local.properties
+**/android/.gradle/

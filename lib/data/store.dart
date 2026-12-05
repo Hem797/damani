@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 import 'demo_data.dart';
 import 'models.dart';
+import 'text_clean.dart';
 
 export 'demo_data.dart';
 export 'models.dart';
@@ -95,7 +96,8 @@ class AppStore extends ChangeNotifier {
 
   void login({required String email, String? name}) {
     this.email = email;
-    if (name != null && name.trim().isNotEmpty) userName = name.trim();
+    final clean = cleanText(name, max: TextLimits.name);
+    if (clean.isNotEmpty) userName = clean;
     loggedIn = true;
     onboarded = true;
     _saveUser();
@@ -112,7 +114,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void setName(String name) {
-    userName = name.trim();
+    userName = cleanText(name, max: TextLimits.name);
     _saveUser();
     notifyListeners();
   }
@@ -226,13 +228,14 @@ class AppStore extends ChangeNotifier {
     ];
     final claims = [
       for (final e in (j['claims'] as List? ?? const []))
-        Claim.fromJson({...(e as Map).cast<String, dynamic>(), 'images': [for (final i in (e['images'] as List? ?? const [])) fix(i) ?? i]}),
+        Claim.fromJson({...(e as Map).cast<String, dynamic>(), 'images': [for (final i in (e['images'] as List? ?? const [])) if (fix(i) case final path?) path]}),
     ];
     _products = products;
     _claims = claims;
     _setDemo(false);
     final name = (j['user'] as Map?)?['name'];
-    if (name is String && name.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) userName = name;
+    final cleanName = name is String ? cleanText(name, max: TextLimits.name) : '';
+    if (cleanName.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) userName = cleanName;
     _saveProducts();
     _saveClaims();
     _saveUser();

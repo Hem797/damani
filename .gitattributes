@@ -1,0 +1,18 @@
+# نهايات الأسطر LF للكل (الشغل على ماك وبي سي)
+* text=auto eol=lf
+
+# سكربتات الويندوز لازم CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# ملفات ثنائية
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.jar binary
+*.pdf binary

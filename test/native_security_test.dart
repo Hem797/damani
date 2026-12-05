@@ -1,0 +1,88 @@
+// إعدادات الأمان في أندرويد وiOS (القاعدة 8 و12): تنفحص كنص عشان أي تعديل يكسرها يطيّح الاختبار.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+const domains = ['root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'];
+
+String read(String path) => File(path).readAsStringSync();
+
+void main() {
+  group('أندرويد', () {
+    final manifest = read('android/app/src/main/AndroidManifest.xml');
+    final app = RegExp(r'<application\b[^>]*>', dotAll: true).firstMatch(manifest)!.group(0)!;
+
+    test('النسخ الاحتياطي التلقائي مطفي', () {
+      expect(app, contains('android:allowBackup="false"'));
+      expect(app, contains('android:fullBackupContent="false"'));
+      expect(app, contains('android:dataExtractionRules="@xml/data_extraction_rules"'));
+    });
+
+    test('قواعد النقل تستبعد النطاقات التسعة في النسختين وما فيها include', () {
+      final rules = read('android/app/src/main/res/xml/data_extraction_rules.xml');
+      expect(rules.contains('<include'), isFalse);
+      for (final section in ['cloud-backup', 'device-transfer']) {
+        final body = RegExp('<$section>(.*?)</$section>', dotAll: true).firstMatch(rules)!.group(1)!;
+        for (final d in domains) {
+          expect(body, contains('<exclude domain="$d" path="." />'), reason: '$section: $d');
+        }
+      }
+    });
+
+    test('ولا manifest ثاني (debug/profile) يرجّع النسخ الاحتياطي أو يسمح بـ HTTP', () {
+      for (final dir in Directory('android/app/src').listSync().whereType<Directory>()) {
+        final f = File('${dir.path}/AndroidManifest.xml');
+        if (!f.existsSync()) continue;
+        final text = f.readAsStringSync();
+        if (!dir.path.endsWith('main')) {
+          expect(text, isNot(contains('allowBackup')), reason: f.path);
+          expect(text, isNot(contains('dataExtractionRules')), reason: f.path);
+          expect(text, isNot(contains('fullBackupContent')), reason: f.path);
+        }
+        expect(text, isNot(contains('usesCleartextTraffic="true"')), reason: f.path);
+        expect(text, isNot(contains('networkSecurityConfig')), reason: f.path);
+      }
+    });
+
+    test('الأنشطة والمستقبلات: بس الشاشة الرئيسية مكشوفة', () {
+      final exported = RegExp(r'<(activity|receiver|service|provider)\b[^>]*android:exported="true"', dotAll: true).allMatches(manifest).toList();
+      expect(exported.length, 1);
+      expect(exported.single.group(0), contains('.MainActivity'));
+    });
+
+    test('توقيع نسخة المتجر من key.properties (مو مرفوع) ومفتاح التطوير بس إذا الملف مو موجود', () {
+      final gradle = read('android/app/build.gradle.kts');
+      expect(gradle, contains('rootProject.file("key.properties")'));
+      expect(gradle, isNot(contains('storePassword = "')));
+      expect(read('android/.gitignore'), contains('key.properties'));
+    });
+  });
+
+  group('iOS', () {
+    final plist = read('ios/Runner/Info.plist');
+
+    test('ATS على الافتراضي: ما فيه استثناءات HTTP', () {
+      for (final key in ['NSAppTransportSecurity', 'NSAllowsArbitraryLoads', 'NSAllowsLocalNetworking', 'NSExceptionDomains', 'NSLocalNetworkUsageDescription', 'NSBonjourServices']) {
+        expect(plist, isNot(contains('<key>$key</key>')), reason: key);
+      }
+    });
+
+    test('إقرار التشفير: ما يستخدم تشفير غير معفى', () {
+      expect(plist, matches(RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')));
+    });
+
+    test('كل إذن له سبب مكتوب بالعربي', () {
+      for (final key in ['NSCameraUsageDescription', 'NSFaceIDUsageDescription', 'NSPhotoLibraryUsageDescription']) {
+        final m = RegExp('<key>$key</key>\\s*<string>([^<]+)</string>').firstMatch(plist);
+        expect(m, isNotNull, reason: key);
+        expect(RegExp('[\u0600-\u06FF]').hasMatch(m!.group(1)!), isTrue, reason: key);
+      }
+    });
+
+    test('ما فيه أذونات ما نحتاجها (الموقع والتتبع والميكروفون وجهات الاتصال)', () {
+      for (final key in ['NSLocationAlwaysAndWhenInUseUsageDescription', 'NSLocationWhenInUseUsageDescription', 'NSUserTrackingUsageDescription', 'NSMicrophoneUsageDescription', 'NSContactsUsageDescription']) {
+        expect(plist, isNot(contains('<key>$key</key>')), reason: key);
+      }
+    });
+  });
+}

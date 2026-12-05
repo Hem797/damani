@@ -16,6 +16,9 @@ class Backup {
   static const _app = 'damani';
   static const _version = 1;
 
+  /// أكبر حجم لملف النسخة (حماية من ملف ضخم يعلّق التطبيق).
+  static const maxBytes = 150 * 1024 * 1024;
+
   /// يجهّز محتوى النسخة (مع الصور مضمّنة).
   static Future<Map<String, dynamic>> build() async {
     final data = store.backupData();
@@ -45,7 +48,7 @@ class Backup {
       final r = await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/json')], subject: 'نسخة احتياطية من ضماني'));
       return r.status != ShareResultStatus.unavailable;
     } catch (e) {
-      debugPrint('Backup.export: $e');
+      debugPrint('Backup.export failed: ${e.runtimeType}');
       return false;
     }
   }
@@ -55,6 +58,7 @@ class Backup {
     final picked = await FilePicker.pickFiles(type: FileType.any);
     if (picked.isEmpty) return null;
     final f = picked.first;
+    if ((f.lengthSync() ?? await f.length() ?? 0) > maxBytes) throw const BackupError('الملف كبير جدًا');
     final List<int> bytes;
     try {
       bytes = await f.readAsBytes();
@@ -83,15 +87,18 @@ class Backup {
       final folder = Directory('${dir.path}/attachments');
       if (!folder.existsSync()) folder.createSync(recursive: true);
       for (final e in files.entries) {
-        final safe = e.key.replaceAll(RegExp(r'[^\w.\-]'), '_');
+        final safe = _safeName(e.key);
         final dest = '${folder.path}/$safe';
         await File(dest).writeAsBytes(base64Decode(e.value));
         renamed[safe] = dest;
       }
     }
+    // الصورة لازم تكون داخل ملف النسخة نفسه: أي مسار ثاني يُتجاهل، عشان ملف معدّل ما يقدر
+    // يربط فاتورة بملف خاص داخل التطبيق (وبعدها يطلع مع النسخة الاحتياطية الجاية).
     String? fix(Object? path) {
       if (path is! String || path.isEmpty) return null;
-      return renamed[_name(path).replaceAll(RegExp(r'[^\w.\-]'), '_')] ?? path;
+      if (kIsWeb) return path;
+      return renamed[_safeName(_name(path))];
     }
 
     try {
@@ -102,6 +109,12 @@ class Backup {
   }
 
   static String _name(String path) => path.split(RegExp(r'[/\\]')).last;
+
+  /// اسم ملف آمن داخل مجلد الصور: حروف وأرقام ونقطة وشرطة بس، وما يكون نقاط بس (. أو ..).
+  static String _safeName(String name) {
+    final s = name.replaceAll(RegExp(r'[^\w.\-]'), '_');
+    return RegExp(r'^\.*$').hasMatch(s) ? '_$s' : s;
+  }
 }
 
 class BackupError implements Exception {

@@ -1,0 +1,116 @@
+// تنظيف المدخلات (القاعدة 14) وحماية استرجاع النسخة الاحتياطية من ملف معدّل.
+import 'dart:convert';
+
+import 'package:damani/data/backup.dart';
+import 'package:damani/data/store.dart';
+import 'package:damani/data/text_clean.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// الرموز المخفية تنبني بأرقامها عشان ما تنحط مخفية داخل الكود.
+final rlo = String.fromCharCode(0x202E); // يقلب اتجاه النص
+final rli = String.fromCharCode(0x2067);
+final pdi = String.fromCharCode(0x2069);
+final lrm = String.fromCharCode(0x200E);
+final bom = String.fromCharCode(0xFEFF);
+final nul = String.fromCharCode(0);
+final bell = String.fromCharCode(7);
+
+void main() {
+  group('cleanText', () {
+    test('يشيل رموز الاتجاه والتحكم المخفية', () {
+      expect(cleanText('ab${rlo}cd$lrm$bom'), 'abcd');
+      expect(cleanText('$rli$pdi شاشة$nul$bell '), 'شاشة');
+      expect(controlAndBidi.hasMatch(cleanText('x$rlo${nul}y')), isFalse);
+    });
+
+    test('يجمع المسافات والأسطر في مسافة وحدة ويقص الأطراف', () {
+      expect(cleanText('  شاشة \n\t ألعاب  '), 'شاشة ألعاب');
+    });
+
+    test('يقص على الحد بعدد الحروف بدون ما يكسر حرف عربي أو إيموجي', () {
+      expect(cleanText('ب' * 100, max: 80).runes.length, 80);
+      final emoji = String.fromCharCode(0x1F4F1); // 📱 (حرفين UTF-16)
+      expect(cleanText(emoji * 5, max: 3), emoji * 3);
+    });
+
+    test('null يرجع نص فاضي، والاختياري الفاضي يرجع null', () {
+      expect(cleanText(null), '');
+      expect(cleanOptional('   '), isNull);
+      expect(cleanOptional(' INV-1 '), 'INV-1');
+    });
+  });
+
+  group('cleanMultiline', () {
+    test('يحافظ على السطر الجديد ويشيل الزايد', () {
+      expect(cleanMultiline('سطر 1  \r\n\n\n\n  سطر$rlo 2 '), 'سطر 1\n\nسطر 2');
+      expect(cleanMultiline('x' * 400).length, TextLimits.description);
+    });
+  });
+
+  group('البيانات اللي تجي من برا (نسخة احتياطية / سحابة)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Map<String, dynamic> product({String? image, String name = 'شاشة'}) => {
+          'id': 'p1',
+          'name': name,
+          'store': 'متجر$rlo',
+          'category': 'إلكترونيات',
+          'price': 100,
+          'purchased': '2026-01-01T00:00:00.000',
+          'addedAt': '2026-01-01T00:00:00.000',
+          'warrantyMonths': 12,
+          'invoiceNo': '  ',
+          'serial': 'S${nul}N',
+          'invoiceImage': image,
+        };
+
+    test('Product.fromJson ينظّف النصوص ويقصها', () {
+      final p = Product.fromJson(product(name: 'ش' * 200));
+      expect(p.name.runes.length, TextLimits.name);
+      expect(p.store, 'متجر');
+      expect(p.invoiceNo, isNull);
+      expect(p.serial, 'SN');
+    });
+
+    test('Claim.fromJson ينظّف الوصف', () {
+      final c = Claim.fromJson({'id': 'c1', 'productId': 'p1', 'issue': 'عطل', 'description': 'ما يشتغل$rlo\n\n\n\nأبد', 'via': 'واتساب', 'createdAt': '2026-01-01T00:00:00.000'});
+      expect(c.description, 'ما يشتغل\n\nأبد');
+    });
+
+    test('الاسترجاع يتجاهل مسارات صور مو موجودة داخل الملف (ما يربط ملفات خاصة بالتطبيق)', () async {
+      await store.load();
+      final file = jsonEncode({
+        'app': 'damani',
+        'version': 1,
+        'user': {'name': 'x$rlo'},
+        'products': [product(image: '/data/user/0/sa.edu.qu.damani/shared_prefs/FlutterSharedPreferences.xml')],
+        'claims': [
+          {'id': 'c1', 'productId': 'p1', 'issue': 'عطل', 'description': '', 'via': 'واتساب', 'createdAt': '2026-01-01T00:00:00.000', 'images': ['../../secret.db', '/etc/hosts']},
+        ],
+        'files': <String, String>{},
+      });
+      expect(await Backup.restore(file), 1);
+      expect(store.products.single.invoiceImage, isNull);
+      expect(store.claims.single.images, isEmpty);
+      expect(store.attachmentPaths(), isEmpty);
+    });
+
+    test('اسم المستخدم من الملف ينظّف (القاعدة 14)', () async {
+      SharedPreferences.setMockInitialValues({});
+      await store.load();
+      store.setName('');
+      final file = jsonEncode({'app': 'damani', 'version': 1, 'user': {'name': 'علي$rlo  العدل'}, 'products': [], 'claims': []});
+      await Backup.restore(file);
+      expect(store.userName, 'علي العدل');
+    });
+
+    test('setName و login ينظّفون ويقصون', () async {
+      await store.load();
+      store.setName('  ابراهيم$rlo ');
+      expect(store.userName, 'ابراهيم');
+      store.login(email: '', name: 'ن' * 120);
+      expect(store.userName.runes.length, TextLimits.name);
+    });
+  });
+}

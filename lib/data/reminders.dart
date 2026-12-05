@@ -48,7 +48,7 @@ class Reminders {
       if (launch?.didNotificationLaunchApp ?? false) launchProductId = launch!.notificationResponse?.payload;
       _ready = true;
     } catch (e) {
-      debugPrint('Reminders.init: $e');
+      debugPrint('Reminders.init failed: ${e.runtimeType}');
     }
   }
 
@@ -59,7 +59,7 @@ class Reminders {
       await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
       await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.requestPermissions(alert: true, badge: true, sound: true);
     } catch (e) {
-      debugPrint('Reminders.requestPermission: $e');
+      debugPrint('Reminders.requestPermission failed: ${e.runtimeType}');
     }
   }
 
@@ -112,7 +112,7 @@ class Reminders {
         );
       }
     } catch (e) {
-      debugPrint('Reminders.schedule: $e');
+      debugPrint('Reminders.schedule failed: ${e.runtimeType}');
     }
   }
 }

@@ -8,6 +8,7 @@ import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
+import '../data/text_clean.dart';
 import 'main_shell.dart' show EmptyState;
 
 // ─────────────────────────────── مسح QR ───────────────────────────────
@@ -412,14 +413,15 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   void _save() {
     setState(() => _tried = true);
     final price = _price;
-    if (_name.text.trim().isEmpty || _store.text.trim().isEmpty || price == null || price <= 0) {
+    final name = cleanText(_name.text, max: TextLimits.name), shop = cleanText(_store.text, max: TextLimits.store);
+    if (name.isEmpty || shop.isEmpty || price == null || price <= 0 || price > 10000000) {
       Device.toast(context, 'أكمل الحقول المطلوبة: اسم المنتج والمتجر والمبلغ', icon: Icons.error_outline_rounded);
       return;
     }
     final p = Product(
       id: store.newId(),
-      name: _name.text.trim(),
-      store: _store.text.trim(),
+      name: name,
+      store: shop,
       category: categories[_category],
       price: price,
       vat: _d.vat,
@@ -427,9 +429,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       warrantyMonths: _warrantyMonths,
       addedAt: DateTime.now(),
       returnDays: _returnAlert ? 7 : 0,
-      invoiceNo: _invoiceNo.text.trim().isEmpty ? null : _invoiceNo.text.trim(),
-      vatNo: _d.vatNo,
-      serial: _serial.text.trim().isEmpty ? null : _serial.text.trim(),
+      invoiceNo: cleanOptional(_invoiceNo.text, max: TextLimits.invoiceNo),
+      vatNo: cleanOptional(_d.vatNo, max: TextLimits.vatNo), // من رمز QR (مصدر خارجي)
+      serial: cleanOptional(_serial.text, max: TextLimits.serial),
       invoiceImage: _invoiceImage,
       warrantyImage: _warrantyImage,
       reminders: _remind ? [for (final e in _reminders.entries) if (e.value) e.key] : const [],
@@ -449,7 +451,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         ]),
       );
 
-  Widget _field(TextEditingController c, String label, IconData icon, {String? hint, bool required = false, TextInputType? keyboard, String? suffix}) {
+  Widget _field(TextEditingController c, String label, IconData icon, {String? hint, bool required = false, TextInputType? keyboard, String? suffix, int maxLength = TextLimits.name}) {
     final error = required && _tried && c.text.trim().isEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: AppText.captionMedium),
@@ -457,9 +459,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       TextField(
         controller: c,
         keyboardType: keyboard,
+        maxLength: maxLength,
         onChanged: (_) => setState(() {}),
         style: AppText.bodyMedium,
         decoration: InputDecoration(
+          counterText: '',
           hintText: hint,
           hintStyle: AppText.bodyMedium.copyWith(color: AppColors.textTertiary),
           prefixIcon: Icon(icon, size: 20, color: AppColors.textTertiary),
@@ -559,7 +563,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       _field(_store, 'المتجر', Icons.storefront_outlined, hint: 'مثال: عالم التقنية', required: true),
                       const SizedBox(height: 14),
                       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(child: _field(_total, 'المبلغ الإجمالي', Icons.payments_outlined, hint: '0.00', required: true, keyboard: const TextInputType.numberWithOptions(decimal: true), suffix: 'ر.س')),
+                        Expanded(child: _field(_total, 'المبلغ الإجمالي', Icons.payments_outlined, hint: '0.00', required: true, maxLength: 12, keyboard: const TextInputType.numberWithOptions(decimal: true), suffix: 'ر.س')),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -586,7 +590,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         ),
                       ]),
                       const SizedBox(height: 14),
-                      _field(_invoiceNo, 'رقم الفاتورة (اختياري)', Icons.numbers_rounded, hint: 'مثال: INV-26-118842'),
+                      _field(_invoiceNo, 'رقم الفاتورة (اختياري)', Icons.numbers_rounded, hint: 'مثال: INV-26-118842', maxLength: TextLimits.invoiceNo),
                       const SizedBox(height: 14),
                       _photoTile('صورة الفاتورة', 'اختياري — نسخة واضحة تغنيك عن الورق', _invoiceImage, (p) => setState(() => _invoiceImage = p)),
                     ],
@@ -651,7 +655,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       ),
                     ]),
                     const SizedBox(height: 14),
-                    _field(_serial, 'الرقم التسلسلي (اختياري)', Icons.tag_rounded, hint: 'مثال: GM27-QHD-77310'),
+                    _field(_serial, 'الرقم التسلسلي (اختياري)', Icons.tag_rounded, hint: 'مثال: GM27-QHD-77310', maxLength: TextLimits.serial),
                     const SizedBox(height: 14),
                     _photoTile('صورة بطاقة الضمان', 'اختياري — تساعدك عند طلب الصيانة', _warrantyImage, (p) => setState(() => _warrantyImage = p)),
                   ]),
@@ -873,7 +877,8 @@ class _ClaimScreenState extends State<ClaimScreen> {
       ..writeln('ينتهي الضمان: ${fmtDate(p.ends)}${p.status == WarrantyStatus.expired ? ' (منتهي)' : ' (ساري)'}')
       ..writeln()
       ..writeln('المشكلة: ${_issues[_issue]}');
-    if (_desc.text.trim().isNotEmpty) b.writeln('الوصف: ${_desc.text.trim()}');
+    final desc = cleanMultiline(_desc.text, max: TextLimits.description);
+    if (desc.isNotEmpty) b.writeln('الوصف: $desc');
     if (_images.isNotEmpty) b.writeln('مرفق ${_images.length} صورة للمشكلة.');
     b
       ..writeln()
@@ -884,7 +889,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
   Future<void> _send(Product p) async {
     final text = _message(p);
     final nav = Navigator.of(context);
-    final c = Claim(id: store.newId(), productId: p.id, issue: _issues[_issue], description: _desc.text.trim(), via: _vias[_via], createdAt: DateTime.now(), images: List.of(_images));
+    final c = Claim(id: store.newId(), productId: p.id, issue: _issues[_issue], description: cleanMultiline(_desc.text, max: TextLimits.description), via: _vias[_via], createdAt: DateTime.now(), images: List.of(_images));
     switch (_via) {
       case 0:
         if (!await Device.whatsapp(text) && mounted) await Device.copy(context, text, message: 'ما قدرنا نفتح واتساب — نسخنا الطلب لك');

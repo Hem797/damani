@@ -1,0 +1,19 @@
+{
+  "name": "damani-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "اختبارات firestore.rules على محاكي Firebase (القاعدة 10)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-damani-rules --config ../../firebase.json \"node --test rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
+  }
+}
