@@ -21,8 +21,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -33,7 +33,10 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build apk --release
+      - name: Build APK
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee build.log || { grep -E "What went wrong|error:|Error:" -A6 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
       - run: cp build/app/outputs/flutter-apk/app-release.apk Damani-android.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -43,14 +46,17 @@ jobs:
   ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - name: Build iOS
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign 2>&1 | tee build.log || { grep -E "error:|Error" -A4 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
       - name: Package IPA
         run: |
           mkdir -p ipa/Payload
