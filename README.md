@@ -14,32 +14,43 @@
   <img src="docs/screenshots/stats.png" width="200">
 </p>
 
-## تشغيل المشروع
+## تنزيل التطبيق على الجوال
+
+كل ما ينرفع تعديل على `main`، GitHub يبني التطبيق تلقائيًا للجوالين وينزّله في صفحة **Releases**:
+https://github.com/Hem797/damani/releases/latest
+
+### أندرويد
+1. افتح الرابط من الجوال ونزّل **Damani-android.apk**.
+2. اضغط على الملف ← إذا طلب «السماح من هذا المصدر» فعّله ← **تثبيت**.
+
+### آيفون
+أبل ما تسمح بتثبيت ملف مباشرة مثل أندرويد، فنثبّته من الكمبيوتر (ماك أو ويندوز) بحساب Apple ID العادي المجاني:
+1. نزّل **Damani-iphone.ipa** على الكمبيوتر.
+2. نزّل برنامج **Sideloadly** من https://sideloadly.io وثبّته.
+3. وصّل الآيفون بالكيبل، واسحب ملف IPA داخل Sideloadly، واكتب إيميل Apple ID، واضغط **Start**.
+4. في الآيفون: الإعدادات ← عام ← VPN وإدارة الجهاز ← اختر حسابك ← **وثوق**.
+5. أول مرة: الإعدادات ← الخصوصية والأمان ← **وضع المطوّر** ← تشغيل (الجوال يعيد التشغيل).
+
+> بالحساب المجاني التطبيق يشتغل 7 أيام، وبعدها تعيد الخطوة 3. للتوزيع الدائم برابط TestFlight أو App Store يلزم حساب Apple Developer (99 دولار بالسنة).
+
+## تشغيل المشروع للتطوير
 
 1. ثبّت Flutter (الإصدار 3.27 أو أحدث): https://docs.flutter.dev/get-started/install
 2. انسخ المستودع وثبّت الحزم:
 
 ```bash
-git clone <رابط المستودع>
-cd damani_app
+git clone https://github.com/Hem797/damani
+cd damani
 flutter pub get
 ```
 
-3. شغّل التطبيق على جهاز أندرويد أو المحاكي:
+3. وصّل الجوال (أو شغّل المحاكي) واضغط **F5** في VS Code، أو:
 
 ```bash
 flutter run
 ```
 
-أو جرّبه بسرعة في المتصفح: `flutter run -d chrome`
-
-4. لبناء ملف APK تثبته على أي جوال أندرويد:
-
-```bash
-flutter build apk --release --split-per-abi
-```
-
-الملف يطلع في `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (يناسب أغلب الجوالات الحديثة).
+> التشغيل على الآيفون مباشرة من VS Code يحتاج جهاز ماك وعليه Xcode.
 
 ## الشاشات (مطابقة لتصميم Figma)
 
