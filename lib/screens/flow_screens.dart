@@ -414,7 +414,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     setState(() => _tried = true);
     final price = _price;
     final name = cleanText(_name.text, max: TextLimits.name), shop = cleanText(_store.text, max: TextLimits.store);
-    if (name.isEmpty || shop.isEmpty || price == null || price <= 0 || price > 10000000) {
+    if (name.isEmpty || shop.isEmpty || price == null || !(price > 0 && price <= DemoData.maxAmount)) {
       Device.toast(context, 'أكمل الحقول المطلوبة: اسم المنتج والمتجر والمبلغ', icon: Icons.error_outline_rounded);
       return;
     }
@@ -424,7 +424,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       store: shop,
       category: categories[_category],
       price: price,
-      vat: _d.vat,
+      vat: _d.vat != null && _d.vat!.isFinite && _d.vat! >= 0 && _d.vat! <= price ? _d.vat : null,
       purchased: _date,
       warrantyMonths: _warrantyMonths,
       addedAt: DateTime.now(),

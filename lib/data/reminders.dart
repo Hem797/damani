@@ -95,8 +95,9 @@ class Reminders {
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
+      // private: على شاشة القفل ما يبان اسم المنتج والمتجر (يبان بعد فتح الجوال)
       const details = NotificationDetails(
-        android: AndroidNotificationDetails('warranty', 'تذكير الضمان', channelDescription: 'تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', importance: Importance.high, priority: Priority.high),
+        android: AndroidNotificationDetails('warranty', 'تذكير الضمان', channelDescription: 'تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
         iOS: DarwinNotificationDetails(),
       );
       var id = 0;

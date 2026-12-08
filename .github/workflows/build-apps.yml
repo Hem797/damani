@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-      - run: npm install -g "firebase-tools@$FIREBASE_TOOLS_VERSION"
+      - run: npm install -g --ignore-scripts "firebase-tools@$FIREBASE_TOOLS_VERSION"
       - run: npm --prefix tests/rules ci --ignore-scripts
       - run: npm --prefix tests/rules test
 
@@ -48,10 +48,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # مفتاح توقيع نسخة المتجر (اختياري): GitHub ← Settings ← Secrets and variables ← Actions
-      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       BUILD_NUMBER: ${{ github.run_number }}
+      # هل السر موجود؟ (true/false بس — السر نفسه يوصل لخطوة التوقيع وحدها)
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -65,12 +64,16 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       # يشمل فحص الأسرار وتثبيت المكتبات وإعدادات الأمان (test/*_test.dart)
       - run: flutter test
       - name: Release signing key
-        if: env.KEYSTORE_B64 != ''
+        if: env.HAS_KEY == 'true'
+        env:
+          # مفتاح توقيع نسخة المتجر: GitHub ← Settings ← Secrets and variables ← Actions
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           umask 077
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
@@ -78,7 +81,14 @@ jobs:
       - name: Build APK + App Bundle
         run: |
           set -o pipefail
-          for target in apk appbundle; do
+          targets="apk appbundle"
+          if [ "$HAS_KEY" != "true" ]; then
+            # بدون المفتاح: APK تجريبي بس (موقّع بمفتاح التطوير)، وملف المتجر ما ينبني أصلًا
+            echo "::warning::مفتاح التوقيع مو مضاف في Secrets — ملف Google Play ما انبنى"
+            export DAMANI_ALLOW_DEBUG_SIGNING=1
+            targets="apk"
+          fi
+          for target in $targets; do
             flutter build $target --release --build-number="$BUILD_NUMBER" 2>&1 | tee build.log || { grep -E "What went wrong|error:|Error:" -A6 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
           done
       - name: Remove signing key
@@ -86,10 +96,11 @@ jobs:
         run: rm -f "$RUNNER_TEMP/upload.jks" android/key.properties
       - run: |
           cp build/app/outputs/flutter-apk/app-release.apk Damani-android.apk
-          cp build/app/outputs/bundle/release/app-release.aab Damani-play-store.aab
+          if [ -f build/app/outputs/bundle/release/app-release.aab ]; then cp build/app/outputs/bundle/release/app-release.aab Damani-play-store.aab; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android
+          if-no-files-found: ignore
           path: |
             Damani-android.apk
             Damani-play-store.aab
@@ -108,7 +119,7 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: Build iOS
         run: |
           set -o pipefail
@@ -140,7 +151,9 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           gh release delete app --cleanup-tag -y || true
-          gh release create app Damani-android.apk Damani-iphone.ipa Damani-play-store.aab \
+          files="Damani-android.apk Damani-iphone.ipa"
+          if [ -f Damani-play-store.aab ]; then files="$files Damani-play-store.aab"; fi
+          gh release create app $files \
             --target "$TARGET_SHA" --latest \
             --title "ضماني — آخر نسخة" \
             --notes "**أندرويد:** نزّل Damani-android.apk على الجوال واضغط عليه للتثبيت.

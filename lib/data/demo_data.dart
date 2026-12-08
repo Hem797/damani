@@ -1,11 +1,16 @@
 import 'dart:convert';
 
 import 'models.dart';
+import 'text_clean.dart';
 
 /// بيانات تجريبية تُضاف أول مرة فقط، وتواريخها محسوبة من تاريخ اليوم
 /// عشان يبان التطبيق دائمًا مثل تصميم Figma (منتجان ينتهي ضمانهما قريبًا، وواحد منتهي…).
 class DemoData {
   DemoData._();
+
+  /// هل العنصر من البيانات التجريبية؟ البيانات التجريبية ما ترتفع للسحابة أبد (القاعدة 13).
+  static bool isDemoId(String id) => _ids.contains(id);
+  static final Set<String> _ids = {for (final p in seed()) p.id};
 
   static List<Product> seed() {
     final t = today;
@@ -73,6 +78,9 @@ class DemoData {
     return base64Encode(bytes);
   }
 
+  /// أكبر مبلغ فاتورة نقبله (10 مليون ريال).
+  static const maxAmount = 10000000.0;
+
   /// قراءة رمز QR الضريبي (TLV). يرجع null إذا الرمز مو فاتورة ضريبية.
   static InvoiceDraft? parseZatcaQr(String qr) {
     try {
@@ -85,10 +93,14 @@ class DemoData {
         out[tag] = utf8.decode(bytes.sublist(i + 2, i + 2 + len), allowMalformed: true);
         i += 2 + len;
       }
+      // الرمز مصدر خارجي: الأرقام لازم تكون أرقام حقيقية بحدود معقولة (NaN و Infinity والسالب ترفض)
       final total = double.tryParse(out[4] ?? '');
-      if (out[1] == null || total == null) return null;
+      final store = cleanText(out[1], max: TextLimits.store);
+      if (store.isEmpty || total == null || !total.isFinite || total <= 0 || total > maxAmount) return null;
+      var vat = double.tryParse(out[5] ?? '');
+      if (vat != null && (!vat.isFinite || vat < 0 || vat > total)) vat = null;
       final time = DateTime.tryParse(out[3] ?? '')?.toLocal();
-      return InvoiceDraft(store: out[1], vatNo: out[2], date: time, total: total, vat: double.tryParse(out[5] ?? ''), fromQr: true);
+      return InvoiceDraft(store: store, vatNo: cleanOptional(out[2], max: TextLimits.vatNo), date: time, total: total, vat: vat, fromQr: true);
     } catch (_) {
       return null;
     }

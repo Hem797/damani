@@ -41,6 +41,21 @@ class Device {
     }
   }
 
+  /// يمسح صور التطبيق وملفات النسخ الاحتياطية المؤقتة من الجوال (عند تسجيل الخروج أو حذف الحساب).
+  static Future<void> wipeLocalFiles() async {
+    if (kIsWeb) return;
+    try {
+      final docs = Directory('${(await getApplicationDocumentsDirectory()).path}/attachments');
+      if (docs.existsSync()) await docs.delete(recursive: true);
+      final tmp = await getTemporaryDirectory();
+      for (final f in tmp.listSync().whereType<File>()) {
+        if (f.uri.pathSegments.last.startsWith('damani-backup-')) await f.delete();
+      }
+    } catch (e) {
+      debugPrint('Device.wipeLocalFiles failed: ${e.runtimeType}');
+    }
+  }
+
   /// قائمة اختيار: الكاميرا أو المعرض.
   static Future<String?> pickImageWithSheet(BuildContext context, {String title = 'إضافة صورة'}) async {
     final source = await showModalBottomSheet<ImageSource>(

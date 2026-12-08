@@ -24,6 +24,13 @@ void main() {
       expect(controlAndBidi.hasMatch(cleanText('x$rlo${nul}y')), isFalse);
     });
 
+    test('يشيل المسافات الصفرية ورموز الوسوم المخفية، ويخلي ZWJ/ZWNJ', () {
+      final zwsp = String.fromCharCode(0x200B), wj = String.fromCharCode(0x2060), tag = String.fromCharCode(0xE0041);
+      final zwj = String.fromCharCode(0x200D), zwnj = String.fromCharCode(0x200C);
+      expect(cleanText('a${zwsp}b${wj}c${tag}d'), 'abcd');
+      expect(cleanText('a${zwj}b${zwnj}c'), 'a${zwj}b${zwnj}c');
+    });
+
     test('يجمع المسافات والأسطر في مسافة وحدة ويقص الأطراف', () {
       expect(cleanText('  شاشة \n\t ألعاب  '), 'شاشة ألعاب');
     });
@@ -111,6 +118,83 @@ void main() {
       expect(store.userName, 'ابراهيم');
       store.login(email: '', name: 'ن' * 120);
       expect(store.userName.runes.length, TextLimits.name);
+    });
+  });
+
+  group('رمز QR معدّل', () {
+    String qr({String total = '100', String vat = '15', String seller = 'متجر'}) =>
+        DemoData.zatcaQr(seller: seller, vatNo: '310122393500003', time: '2026-11-17T18:42:10Z', total: total, vat: vat);
+
+    test('يرفض المبالغ غير الحقيقية والسالبة والضخمة', () {
+      for (final t in ['NaN', 'Infinity', '-5', '0', '1e12']) {
+        expect(DemoData.parseZatcaQr(qr(total: t)), isNull, reason: t);
+      }
+    });
+
+    test('الضريبة الغلط تنشال بدل ما تخرّب الفاتورة', () {
+      for (final v in ['NaN', '-1', '500']) {
+        final d = DemoData.parseZatcaQr(qr(vat: v))!;
+        expect(d.vat, isNull, reason: v);
+      }
+    });
+
+    test('اسم المتجر من الرمز ينظّف', () {
+      expect(DemoData.parseZatcaQr(qr(seller: 'متجر$rlo'))!.store, 'متجر');
+      expect(DemoData.parseZatcaQr(qr(seller: '$rlo  ')), isNull);
+    });
+  });
+
+  group('نسخة احتياطية معدّلة', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Map<String, dynamic> base() => {
+          'app': 'damani',
+          'version': 1,
+          'products': [
+            {'id': '1', 'name': 'a', 'store': 'b', 'category': 'c', 'price': 1, 'purchased': '2026-01-01', 'addedAt': '2026-01-01', 'warrantyMonths': 12},
+          ],
+          'claims': [
+            {'id': '2', 'productId': '1', 'issue': 'x', 'description': '', 'via': 'y', 'createdAt': '2026-01-01', 'stage': 1},
+          ],
+        };
+
+    test('النسخة السليمة تنقبل', () => expect(Backup.validate(base()), isNull));
+
+    test('ترفض: أرقام فيها / أو طويلة، مراحل برا الحدود، مبالغ غلط، أنواع غلط، صور مو نصوص', () {
+      final bad = <void Function(Map<String, dynamic>)>[
+        (j) => (j['products'] as List)[0]['id'] = 'a/b',
+        (j) => (j['products'] as List)[0]['id'] = 'x' * 65,
+        (j) => (j['products'] as List)[0]['price'] = -1,
+        (j) => (j['products'] as List)[0]['price'] = '100',
+        (j) => (j['products'] as List)[0]['warrantyMonths'] = 1.5,
+        (j) => (j['products'] as List)[0]['reminders'] = ['x'],
+        (j) => (j['claims'] as List)[0]['stage'] = -1,
+        (j) => (j['claims'] as List)[0]['stage'] = 99,
+        (j) => (j['claims'] as List)[0]['images'] = [1, 2],
+        (j) => j['files'] = {'a.jpg': 5},
+        (j) => j['products'] = [base()['products'][0], base()['products'][0]], // رقم مكرر
+      ];
+      for (var i = 0; i < bad.length; i++) {
+        final j = base();
+        bad[i](j);
+        expect(Backup.validate(j), isNotNull, reason: 'حالة $i');
+      }
+    });
+
+    test('ملف معدّل يرجع رسالة مفهومة وما يغيّر البيانات', () async {
+      await store.load();
+      final before = store.products.length;
+      final j = base();
+      (j['claims'] as List)[0]['stage'] = -1;
+      await expectLater(Backup.restore(jsonEncode(j)), throwsA(isA<BackupError>()));
+      final k = base()..['files'] = {'a.jpg': '%%%not-base64%%%'};
+      await expectLater(Backup.restore(jsonEncode(k)), throwsA(isA<BackupError>()));
+      expect(store.products.length, before);
+    });
+
+    test('رقم طلب قصير ما يكسر عرض الطلب', () {
+      final c = Claim(id: '7', productId: '1', issue: 'x', description: '', via: 'y', createdAt: DateTime(2026, 3));
+      expect(c.number, 'DM-2603-7');
     });
   });
 }

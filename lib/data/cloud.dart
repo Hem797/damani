@@ -43,6 +43,8 @@ class Cloud extends ChangeNotifier {
     if (options == null) return;
     try {
       await Firebase.initializeApp(options: options);
+      // بدون نسخة Firestore على قرص الجوال: التطبيق عنده نسخته (store)، وكذا ما يبقى شي بعد الخروج.
+      FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
       attach(FirebaseAuth.instance, FirebaseFirestore.instance);
     } catch (e) {
       debugPrint('Cloud.init failed: ${e.runtimeType}');
@@ -116,6 +118,14 @@ class Cloud extends ChangeNotifier {
 
   Future<void> _afterSignIn({String? name}) async {
     final u = user!;
+    // البيانات اللي على الجوال لحساب ثاني (مثلًا الجلسة انتهت بدون «تسجيل خروج»): ما تندمج في هذا الحساب.
+    if (store.ownerUid != null && store.ownerUid != u.uid) {
+      await store.wipeDevice();
+      _sentProducts = {};
+      _sentClaims = {};
+      _sentName = null;
+    }
+    store.setOwner(u.uid);
     store.login(email: u.email ?? '', name: name ?? u.displayName);
     await pull();
   }
@@ -131,8 +141,9 @@ class Cloud extends ChangeNotifier {
     try {
       final results = await Future.wait([_me.get(), _me.collection('products').get(), _me.collection('claims').get()]);
       final profile = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data();
-      final remoteP = {for (final d in (results[1] as QuerySnapshot<Map<String, dynamic>>).docs) d.id: d.data()};
-      final remoteC = {for (final d in (results[2] as QuerySnapshot<Map<String, dynamic>>).docs) d.id: d.data()};
+      // اللي يجي من السحابة ما نثق فيه كمسارات ملفات: الحقول هذي تنشال لو موجودة
+      final remoteP = {for (final d in (results[1] as QuerySnapshot<Map<String, dynamic>>).docs) if (validId(d.id)) d.id: toCloud(d.data())};
+      final remoteC = {for (final d in (results[2] as QuerySnapshot<Map<String, dynamic>>).docs) if (validId(d.id)) d.id: toCloud(d.data())};
 
       final remoteName = profile?['name'];
       if (remoteName is String && remoteName.isNotEmpty) store.setName(remoteName);
@@ -144,10 +155,21 @@ class Cloud extends ChangeNotifier {
         _sentClaims = _snapshot(store.backupData()['claims'] as List);
         _sentName = store.userName;
       } else {
-        // دمج: اللي في السحابة يغلب عند التشابه، واللي على الجوال بس يرتفع
+        // دمج: اللي في السحابة يغلب عند التشابه، واللي على الجوال بس يرتفع.
+        // مسارات الصور ما تنحفظ في السحابة (مكانها على هذا الجوال بس)، فنرجّعها من النسخة اللي على الجوال.
         final local = store.backupData();
-        final mergedP = {for (final j in local['products'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>(), ...remoteP};
-        final mergedC = {for (final j in local['claims'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>(), ...remoteC};
+        final localP = {for (final j in local['products'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
+        final localC = {for (final j in local['claims'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
+        Map<String, dynamic> withPaths(Map<String, dynamic> remote, Map<String, dynamic>? mine, List<String> keys) =>
+            {...remote, for (final k in keys) k: mine?[k]};
+        final mergedP = {
+          ...localP,
+          for (final e in remoteP.entries) e.key: withPaths(e.value, localP[e.key], const ['invoiceImage', 'warrantyImage']),
+        };
+        final mergedC = {
+          ...localC,
+          for (final e in remoteC.entries) e.key: {...e.value, 'images': localC[e.key]?['images'] ?? const []},
+        };
         _sentProducts = {for (final e in remoteP.entries) e.key: _enc(e.value)};
         _sentClaims = {for (final e in remoteC.entries) e.key: _enc(e.value)};
         _sentName = remoteName is String ? remoteName : null;
@@ -227,7 +249,30 @@ class Cloud extends ChangeNotifier {
   }
 
   static String _enc(Map<String, dynamic> j) => jsonEncode(j);
-  static Map<String, String> _snapshot(List items) => {for (final j in items) (j as Map)['id'] as String: jsonEncode(j)};
+
+  /// اللي يرتفع للسحابة: بدون البيانات التجريبية، وبدون عناصر أرقامها أو قيمها غلط
+  /// (عشان عنصر واحد خربان ما يطيّح الدفعة كلها)، وبدون مسارات الصور.
+  static Map<String, String> _snapshot(List items) => {
+        for (final j in items.cast<Map>())
+          if (validId(j['id'] as String) && !DemoData.isDemoId(j['id'] as String) && _validNumbers(j)) j['id'] as String: jsonEncode(toCloud(j.cast<String, dynamic>())),
+      };
+
+  /// رقم المستند: أرقام (store.newId) بحد 64 — نفس القاعدة في firestore.rules.
+  static bool validId(String id) => RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(id);
+
+  static bool _validNumbers(Map j) {
+    bool ok(Object? v, {bool nullable = false}) => v == null ? nullable : v is num && v.isFinite && v >= 0 && v <= 100000000;
+    if (j.containsKey('price')) return ok(j['price']) && ok(j['vat'], nullable: true) && ((j['vat'] as num?) ?? 0) <= (j['price'] as num);
+    return true;
+  }
+
+  /// نسخة السحابة من الفاتورة/الطلب: بدون مسارات الصور (الصور على الجوال بس — القاعدة 13).
+  @visibleForTesting
+  static Map<String, dynamic> toCloud(Map<String, dynamic> j) => {
+        for (final e in j.entries)
+          if (e.key != 'invoiceImage' && e.key != 'warrantyImage' && e.key != 'images')
+            e.key: e.key == 'reminders' && e.value is List ? [for (final r in (e.value as List).toSet()) if (const {1, 7, 30}.contains(r)) r] : e.value,
+      };
 
   void _set({required bool syncing}) {
     this.syncing = syncing;

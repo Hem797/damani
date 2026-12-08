@@ -1,7 +1,8 @@
-// الحقول اللي يرسلها التطبيق للسحابة لازم تطابق اللي تسمح فيه firestore.rules بالضبط،
+// الحقول اللي يرسلها التطبيق للسحابة (بعد شيل مسارات الصور) لازم تطابق اللي تسمح فيه firestore.rules بالضبط،
 // عشان أي حقل جديد في النموذج ما ينرفض بصمت من القاعدة (أو تنفتح القاعدة بدون قصد).
 import 'dart:io';
 
+import 'package:damani/data/cloud.dart';
 import 'package:damani/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,11 +17,11 @@ void main() {
 
   test('حقول الفاتورة = المسموح في validProduct', () {
     final p = Product(id: '1', name: 'a', store: 'b', category: 'c', price: 1, purchased: DateTime(2026), warrantyMonths: 12, addedAt: DateTime(2026));
-    expect(p.toJson().keys.toSet(), allowed(rules, 'validProduct'));
+    expect(Cloud.toCloud(p.toJson()).keys.toSet(), allowed(rules, 'validProduct'));
   });
 
   test('حقول طلب الضمان = المسموح في validClaim', () {
     final c = Claim(id: '1', productId: '1', issue: 'a', description: '', via: 'b', createdAt: DateTime(2026));
-    expect(c.toJson().keys.toSet(), allowed(rules, 'validClaim'));
+    expect(Cloud.toCloud(c.toJson()).keys.toSet(), allowed(rules, 'validClaim'));
   });
 }

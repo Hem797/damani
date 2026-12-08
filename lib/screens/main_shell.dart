@@ -1064,7 +1064,7 @@ class ProfileTab extends StatelessWidget {
                 if (cloud.signedIn) {
                   if (!await _confirm(context, 'تسجيل الخروج؟', 'فواتيرك محفوظة في حسابك وبتنمسح من هذا الجوال، وترجع لما تسجّل دخول. الصور ما تنحفظ في السحابة، فاحفظ نسخة احتياطية إذا تبيها.', 'خروج', danger: true)) return;
                   await cloud.signOut();
-                  store.clearAll();
+                  await store.wipeDevice();
                 }
                 store.logout();
                 if (context.mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
@@ -1097,7 +1097,7 @@ class ProfileTab extends StatelessWidget {
     if (password == null || password.isEmpty || !context.mounted) return;
     try {
       await Cloud.instance.deleteAccount(password);
-      store.clearAll();
+      await store.wipeDevice();
       store.logout();
       if (context.mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
     } catch (e) {

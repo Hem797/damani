@@ -9,5 +9,10 @@
     "ui": {
       "enabled": false
     }
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
   }
 }

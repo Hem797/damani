@@ -229,8 +229,9 @@ class Product {
         'name': name,
         'store': store,
         'category': category,
-        'price': price,
-        'vat': vat,
+        // رقم غير حقيقي (NaN/Infinity) يكسر الحفظ كله، فما ينحفظ
+        'price': price.isFinite ? price : 0,
+        'vat': vat != null && vat!.isFinite ? vat : null,
         'purchased': purchased.toIso8601String(),
         'addedAt': addedAt.toIso8601String(),
         'warrantyMonths': warrantyMonths,
@@ -290,7 +291,7 @@ class Claim {
   final List<String> images;
 
   bool get done => stage >= claimStages.length - 1;
-  String get number => 'DM-${createdAt.year % 100}${createdAt.month.toString().padLeft(2, '0')}-${id.substring(id.length - 4)}';
+  String get number => 'DM-${createdAt.year % 100}${createdAt.month.toString().padLeft(2, '0')}-${id.length >= 4 ? id.substring(id.length - 4) : id}';
 
   Claim withStage(int s) => Claim(id: id, productId: productId, issue: issue, description: description, via: via, createdAt: createdAt, stage: s, images: images);
 
@@ -312,7 +313,7 @@ class Claim {
         description: cleanMultiline(j['description'] as String, max: TextLimits.description),
         via: cleanText(j['via'] as String, max: TextLimits.label),
         createdAt: DateTime.parse(j['createdAt'] as String),
-        stage: j['stage'] as int? ?? 1,
+        stage: ((j['stage'] as int?) ?? 1).clamp(0, claimStages.length - 1),
         images: [for (final i in (j['images'] as List? ?? const [])) i as String],
       );
 }

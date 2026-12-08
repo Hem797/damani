@@ -79,18 +79,33 @@ class Backup {
     if (j['app'] != _app || j['products'] is! List) throw const BackupError('الملف مو نسخة احتياطية من ضماني');
     if ((j['version'] as num? ?? 0) > _version) throw const BackupError('النسخة من إصدار أحدث، حدّث التطبيق أول');
 
-    // نكتب الصور في مجلد التطبيق ونعدّل مساراتها
-    final renamed = <String, String>{};
-    final files = (j['files'] as Map?)?.cast<String, String>() ?? const {};
-    if (!kIsWeb && files.isNotEmpty) {
-      final dir = await getApplicationDocumentsDirectory();
-      final folder = Directory('${dir.path}/attachments');
-      if (!folder.existsSync()) folder.createSync(recursive: true);
+    // نتأكد من الملف كامل قبل ما نكتب أي شي على الجوال (ملف معدّل ما يقدر يخرّب التطبيق)
+    final problem = validate(j);
+    if (problem != null) throw BackupError('الملف تالف أو ناقص ($problem)');
+
+    // نفك الصور كلها في الذاكرة أول، وبعدها نكتبها في مجلد التطبيق ونعدّل مساراتها
+    final decoded = <String, List<int>>{};
+    final files = (j['files'] as Map?) ?? const {};
+    try {
       for (final e in files.entries) {
-        final safe = _safeName(e.key);
-        final dest = '${folder.path}/$safe';
-        await File(dest).writeAsBytes(base64Decode(e.value));
-        renamed[safe] = dest;
+        decoded[_safeName(e.key as String)] = base64Decode(e.value as String);
+      }
+    } catch (_) {
+      throw const BackupError('صور النسخة تالفة');
+    }
+    final renamed = <String, String>{};
+    if (!kIsWeb && decoded.isNotEmpty) {
+      try {
+        final dir = await getApplicationDocumentsDirectory();
+        final folder = Directory('${dir.path}/attachments');
+        if (!folder.existsSync()) folder.createSync(recursive: true);
+        for (final e in decoded.entries) {
+          final dest = '${folder.path}/${e.key}';
+          await File(dest).writeAsBytes(e.value);
+          renamed[e.key] = dest;
+        }
+      } catch (_) {
+        throw const BackupError('ما قدرنا نحفظ صور النسخة');
       }
     }
     // الصورة لازم تكون داخل ملف النسخة نفسه: أي مسار ثاني يُتجاهل، عشان ملف معدّل ما يقدر
@@ -109,6 +124,54 @@ class Backup {
   }
 
   static String _name(String path) => path.split(RegExp(r'[/\\]')).last;
+
+  static const maxFiles = 2000;
+  static final _productId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+  static final _claimId = _productId;
+
+  /// يفحص شكل النسخة كامل. يرجّع وصف أول مشكلة، أو null إذا سليمة.
+  @visibleForTesting
+  static String? validate(Map<String, dynamic> j) {
+    bool num_(Object? v, {double max = 100000000, bool nullable = false}) => v == null ? nullable : v is num && v.isFinite && v >= 0 && v <= max;
+    bool int_(Object? v, int max, {bool nullable = false}) => v == null ? nullable : v is int && v >= 0 && v <= max;
+    bool str(Object? v, {bool nullable = false, int max = 2000}) => v == null ? nullable : v is String && v.length <= max;
+    bool date(Object? v) => v is String && v.length <= 40 && DateTime.tryParse(v) != null;
+    bool strList(Object? v, int max) => v == null || (v is List && v.length <= max && v.every((x) => x is String && x.length <= 600));
+
+    final products = j['products'];
+    if (products is! List || products.length > 20000) return 'الفواتير';
+    final ids = <String>{};
+    for (final p in products) {
+      if (p is! Map) return 'فاتورة';
+      final id = p['id'];
+      if (id is! String || !_productId.hasMatch(id) || !ids.add(id)) return 'رقم فاتورة';
+      if (!str(p['name']) || !str(p['store']) || !str(p['category'])) return 'نص فاتورة';
+      if (!num_(p['price']) || !num_(p['vat'], nullable: true)) return 'مبلغ فاتورة';
+      if (!date(p['purchased']) || !date(p['addedAt'])) return 'تاريخ فاتورة';
+      if (!int_(p['warrantyMonths'], 600) || !int_(p['returnDays'], 365, nullable: true)) return 'مدة فاتورة';
+      for (final k in const ['invoiceNo', 'vatNo', 'serial', 'invoiceImage', 'warrantyImage']) {
+        if (!str(p[k], nullable: true)) return 'حقل فاتورة';
+      }
+      final r = p['reminders'];
+      if (r != null && (r is! List || r.length > 10 || r.any((x) => x is! int || x < 0 || x > 365))) return 'تذكيرات';
+      if (p['fromQr'] != null && p['fromQr'] is! bool) return 'حقل فاتورة';
+    }
+    final claims = j['claims'] ?? const [];
+    if (claims is! List || claims.length > 20000) return 'طلبات الضمان';
+    for (final c in claims) {
+      if (c is! Map) return 'طلب ضمان';
+      if (c['id'] is! String || !_claimId.hasMatch(c['id'] as String)) return 'رقم طلب';
+      if (c['productId'] is! String || !_productId.hasMatch(c['productId'] as String)) return 'رقم طلب';
+      if (!str(c['issue']) || !str(c['description'], max: 5000) || !str(c['via'])) return 'نص طلب';
+      if (!date(c['createdAt']) || !int_(c['stage'], claimStages.length - 1, nullable: true)) return 'حالة طلب';
+      if (!strList(c['images'], 50)) return 'صور طلب';
+    }
+    final files = j['files'];
+    if (files != null && (files is! Map || files.length > maxFiles || files.entries.any((e) => e.key is! String || (e.key as String).length > 200 || e.value is! String))) return 'الصور';
+    final user = j['user'];
+    if (user != null && (user is! Map || !str(user['name'], nullable: true, max: 500))) return 'الاسم';
+    return null;
+  }
 
   /// اسم ملف آمن داخل مجلد الصور: حروف وأرقام ونقطة وشرطة بس، وما يكون نقاط بس (. أو ..).
   static String _safeName(String name) {

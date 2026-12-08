@@ -77,4 +77,58 @@ void main() {
     expect((await db.collection('users').doc('u1').get()).exists, isFalse);
     expect(Cloud.instance.signedIn, isFalse);
   });
+
+  test('البيانات التجريبية ما ترتفع حتى بعد أول فاتورة حقيقية وإعادة تشغيل التطبيق', () async {
+    expect(store.isDemo, isTrue);
+    store.add(_p('n1', 'شاشة')); // isDemo صار false والتجريبية باقية على الجوال
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    await _settle();
+    expect(await remoteNames(), ['شاشة']);
+  });
+
+  test('مسارات الصور ما ترتفع للسحابة، وترجع من الجوال بعد المزامنة', () async {
+    store.clearAll();
+    store.add(_p('n1', 'شاشة').copyWith(invoiceImage: '/data/user/0/x/attachments/1.jpg'));
+    store.addClaim(Claim(id: 'c1', productId: 'n1', issue: 'عطل', description: '', via: 'واتساب', createdAt: DateTime(2026), images: const ['/a/b.jpg']));
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    await _settle();
+    final doc = (await db.collection('users').doc('u1').collection('products').doc('n1').get()).data()!;
+    expect(doc.containsKey('invoiceImage'), isFalse);
+    expect(doc.containsKey('warrantyImage'), isFalse);
+    final claim = (await db.collection('users').doc('u1').collection('claims').doc('c1').get()).data()!;
+    expect(claim.containsKey('images'), isFalse);
+    // بعد سحب جديد من السحابة، الصور اللي على الجوال تبقى
+    await Cloud.instance.pull();
+    expect(store.byId('n1')?.invoiceImage, '/data/user/0/x/attachments/1.jpg');
+    expect(store.claims.single.images, ['/a/b.jpg']);
+  });
+
+  test('مسار صورة جاي من السحابة (مثل رابط http) ما ينقبل', () async {
+    store.clearAll();
+    await db.collection('users').doc('u1').collection('products').doc('r1').set({..._p('r1', 'ثلاجة').toJson(), 'invoiceImage': 'http://evil.example/x.png'});
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    expect(store.byId('r1')?.invoiceImage, isNull);
+  });
+
+  test('بيانات حساب ثاني على الجوال ما تندمج في هذا الحساب', () async {
+    store.clearAll();
+    store.add(_p('old1', 'فاتورة حساب ثاني'));
+    store.setOwner('someone-else');
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    await _settle();
+    expect(store.products.map((p) => p.name), isNot(contains('فاتورة حساب ثاني')));
+    expect(await remoteNames(), isEmpty);
+    expect(store.ownerUid, 'u1');
+  });
+
+  test('فاتورة قيمها غلط (Infinity) ما تكسر الحفظ ولا المزامنة', () async {
+    store.clearAll();
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    store.add(_p('n1', 'شاشة'));
+    store.add(Product(id: 'bad', name: 'خربانة', store: 'متجر', category: 'إلكترونيات', price: 10, vat: double.infinity, purchased: today, warrantyMonths: 12, addedAt: today));
+    await _settle();
+    expect(await remoteNames(), ['خربانة', 'شاشة']);
+    final bad = (await db.collection('users').doc('u1').collection('products').doc('bad').get()).data()!;
+    expect(bad['vat'], isNull);
+  });
 }

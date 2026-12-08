@@ -22,7 +22,8 @@ class AppLock {
 
   static Future<bool> authenticate([String reason = 'افتح ضماني']) async {
     try {
-      return await _auth.authenticate(localizedReason: reason, persistAcrossBackgrounding: true);
+      return await _auth.authenticate(
+          localizedReason: reason, persistAcrossBackgrounding: true);
     } catch (e) {
       debugPrint('AppLock failed: ${e.runtimeType}');
       return false;
@@ -56,18 +57,38 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// غطاء يطلع أول ما يطلع التطبيق من الواجهة (عشان الفواتير ما تبان في قائمة التطبيقات المفتوحة).
+  bool _covered = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) _hiddenAt = DateTime.now();
-    if (state == AppLifecycleState.resumed && store.biometric && _hiddenAt != null && !_asking) {
-      final away = DateTime.now().difference(_hiddenAt!);
-      _hiddenAt = null;
-      if (away > const Duration(minutes: 1)) {
-        setState(() => _locked = true);
-        _unlock();
-      }
+    if (!store.biometric) return;
+    switch (state) {
+      case AppLifecycleState.inactive ||
+            AppLifecycleState.hidden ||
+            AppLifecycleState.paused:
+        if (_asking) return; // نافذة البصمة نفسها تخلي التطبيق inactive
+        _hiddenAt ??= DateTime.now();
+        if (!_covered) setState(() => _covered = true);
+      case AppLifecycleState.resumed:
+        if (_asking) return;
+        final away = _hiddenAt == null
+            ? Duration.zero
+            : DateTime.now().difference(_hiddenAt!);
+        _hiddenAt = null;
+        setState(() {
+          _covered = false;
+          if (away > const Duration(minutes: 1)) _locked = true;
+        });
+        if (_locked) _unlock();
+      case AppLifecycleState.detached:
+        break;
     }
   }
+
+  /// للاختبارات بس: يفتح القفل بدون بصمة.
+  @visibleForTesting
+  void unlockForTest() => setState(() => _locked = false);
 
   Future<void> _unlock() async {
     if (_asking) return;
@@ -78,46 +99,70 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        widget.child,
-        if (_locked && store.biometric)
-          Positioned.fill(
+  Widget build(BuildContext context) {
+    final locked = _locked && store.biometric;
+    final hidden = locked || (_covered && store.biometric);
+    // الشاشات تحت القفل تبقى (عشان ما تضيع حالتها) لكن مخفية تمامًا: لا لمس ولا لوحة مفاتيح
+    // ولا قارئ شاشة (TalkBack / VoiceOver) — قبل كان يقدر يقرأ الفواتير ويضغط الأزرار من تحت القفل.
+    return Stack(children: [
+      ExcludeSemantics(
+        excluding: hidden,
+        child: ExcludeFocus(
+          excluding: hidden,
+          child: AbsorbPointer(absorbing: hidden, child: widget.child),
+        ),
+      ),
+      if (hidden)
+        Positioned.fill(
+          child: BlockSemantics(
             child: Material(
               color: AppColors.surface,
               child: Container(
-                decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+                decoration:
+                    const BoxDecoration(gradient: AppColors.brandGradient),
                 child: SafeArea(
                   child: Column(children: [
                     const Spacer(),
                     const ShieldLogo(size: 84, white: true),
                     const SizedBox(height: 16),
-                    Text('ضماني مقفل', style: AppText.h1.copyWith(color: Colors.white)),
+                    Text('ضماني مقفل',
+                        style: AppText.h1.copyWith(color: Colors.white)),
                     const SizedBox(height: 6),
-                    Text('استخدم البصمة أو قفل جوالك للدخول', style: AppText.body.copyWith(color: Colors.white.withValues(alpha: 0.85))),
+                    Text('استخدم البصمة أو قفل جوالك للدخول',
+                        style: AppText.body.copyWith(
+                            color: Colors.white.withValues(alpha: 0.85))),
                     const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
-                      child: Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        child: InkWell(
+                    if (locked)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
+                        child: Material(
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
-                          onTap: _unlock,
-                          child: SizedBox(
-                            height: 54,
-                            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              Icon(Icons.fingerprint_rounded, color: AppColors.primary700),
-                              const SizedBox(width: 8),
-                              Text('فتح التطبيق', style: AppText.button.copyWith(color: AppColors.primary700)),
-                            ]),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: _unlock,
+                            child: SizedBox(
+                              height: 54,
+                              child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.fingerprint_rounded,
+                                        color: AppColors.primary700),
+                                    const SizedBox(width: 8),
+                                    Text('فتح التطبيق',
+                                        style: AppText.button.copyWith(
+                                            color: AppColors.primary700)),
+                                  ]),
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ]),
                 ),
               ),
             ),
           ),
-      ]);
+        ),
+    ]);
+  }
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 import 'demo_data.dart';
 import 'models.dart';
+import 'device.dart';
 import 'text_clean.dart';
 
 export 'demo_data.dart';
@@ -29,6 +30,9 @@ class AppStore extends ChangeNotifier {
   /// البيانات الحالية هي التجريبية وما تعدّلت (ما ترتفع للسحابة).
   bool isDemo = false;
   bool loggedIn = false;
+
+  /// صاحب البيانات اللي على الجوال (رقم حساب Firebase). بيانات حساب ما تندمج في حساب ثاني أبد.
+  String? ownerUid;
   bool onboarded = false;
   bool biometric = false;
 
@@ -62,6 +66,7 @@ class AppStore extends ChangeNotifier {
     email = p.getString('email') ?? '';
     isDemo = p.getBool('isDemo') ?? false;
     loggedIn = p.getBool('loggedIn') ?? false;
+    ownerUid = p.getString('ownerUid');
     onboarded = p.getBool('onboarded') ?? false;
     biometric = p.getBool('biometric') ?? false;
     themeMode = p.getString('themeMode') ?? 'system';
@@ -128,6 +133,27 @@ class AppStore extends ChangeNotifier {
   void setThemeMode(String mode) {
     themeMode = mode;
     _saveUser();
+    notifyListeners();
+  }
+
+  void setOwner(String? uid) {
+    ownerUid = uid;
+    if (uid == null) {
+      _prefs?.remove('ownerUid');
+    } else {
+      _prefs?.setString('ownerUid', uid);
+    }
+  }
+
+  /// يمسح كل بيانات المستخدم من الجوال (الفواتير والطلبات والصور والإيميل) — عند الخروج أو حذف الحساب.
+  Future<void> wipeDevice() async {
+    clearAll();
+    _read = {};
+    _prefs?.setStringList('read', const []);
+    email = '';
+    setOwner(null);
+    _saveUser();
+    await Device.wipeLocalFiles();
     notifyListeners();
   }
 

@@ -50,11 +50,23 @@ void main() {
       expect(exported.single.group(0), contains('.MainActivity'));
     });
 
-    test('توقيع نسخة المتجر من key.properties (مو مرفوع) ومفتاح التطوير بس إذا الملف مو موجود', () {
+    test('توقيع نسخة المتجر من key.properties (مو مرفوع)، والـ release بدونه يرفض إلا بطلب صريح', () {
       final gradle = read('android/app/build.gradle.kts');
       expect(gradle, contains('rootProject.file("key.properties")'));
       expect(gradle, isNot(contains('storePassword = "')));
+      expect(gradle, contains('throw GradleException('));
+      expect(gradle, contains('DAMANI_ALLOW_DEBUG_SIGNING'));
       expect(read('android/.gitignore'), contains('key.properties'));
+    });
+
+    test('بدون روابط عميقة، وصورة قائمة التطبيقات مخفية', () {
+      expect(manifest, contains('android:name="flutter_deeplinking_enabled" android:value="false"'));
+      final activity = Directory('android/app/src/main/kotlin').listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.endsWith('MainActivity.kt')).readAsStringSync();
+      expect(activity, contains('setRecentsScreenshotEnabled(false)'));
+    });
+
+    test('تنبيهات الضمان ما تبيّن التفاصيل على شاشة القفل', () {
+      expect(read('lib/data/reminders.dart'), contains('visibility: NotificationVisibility.private'));
     });
   });
 
@@ -65,6 +77,10 @@ void main() {
       for (final key in ['NSAppTransportSecurity', 'NSAllowsArbitraryLoads', 'NSAllowsLocalNetworking', 'NSExceptionDomains', 'NSLocalNetworkUsageDescription', 'NSBonjourServices']) {
         expect(plist, isNot(contains('<key>$key</key>')), reason: key);
       }
+    });
+
+    test('بدون روابط عميقة', () {
+      expect(plist, matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<false/>')));
     });
 
     test('إقرار التشفير: ما يستخدم تشفير غير معفى', () {

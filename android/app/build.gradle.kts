@@ -7,7 +7,8 @@ plugins {
 }
 
 // مفتاح توقيع نسخة المتجر: يُقرأ من android/key.properties (مو مرفوع على GitHub).
-// إذا الملف مو موجود، النسخة تتوقّع بمفتاح التطوير.
+// نسخة release بدون المفتاح ترفض البناء — إلا إذا طلبناها صراحة بـ DAMANI_ALLOW_DEBUG_SIGNING=1
+// (للـ APK التجريبي في GitHub Releases بس، ومستحيل يرتفع على المتجر لأنه موقّع بمفتاح التطوير).
 val keyProps = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -71,4 +72,14 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+
+gradle.taskGraph.whenReady {
+    val wantsRelease = allTasks.any { it.name.contains("Release") }
+    if (wantsRelease && !keyProps.containsKey("storeFile") && System.getenv("DAMANI_ALLOW_DEBUG_SIGNING") != "1") {
+        throw GradleException(
+            "مفتاح التوقيع ناقص: سوّ android/key.properties (الخطوات في store/README.md)، " +
+                "أو للنسخة التجريبية بس: DAMANI_ALLOW_DEBUG_SIGNING=1"
+        )
+    }
 }

@@ -9,15 +9,15 @@ import 'package:flutter/foundation.dart';
 class FirebaseConfig {
   FirebaseConfig._();
 
-  static const projectId = '';
-  static const messagingSenderId = '';
-  static const storageBucket = '';
+  static const projectId = 'damani-qu';
+  static const messagingSenderId = '446806047911';
+  static const storageBucket = 'damani-qu.firebasestorage.app';
 
-  static const androidApiKey = '';
-  static const androidAppId = '';
+  static const androidApiKey = 'AIzaSyCD6NkCQpnKdCXYSCne8-rcj_VdNNE-3MI';
+  static const androidAppId = '1:446806047911:android:3a6dbf0dba97ac380baf82';
 
-  static const iosApiKey = '';
-  static const iosAppId = '';
+  static const iosApiKey = 'AIzaSyCtv47pDtd8e2Qox2Mp9TZKuc4a7tr8g4s';
+  static const iosAppId = '1:446806047911:ios:cded5ad5c0d2fda10baf82';
   static const iosBundleId = 'sa.edu.qu.damani';
 
   static const webApiKey = '';

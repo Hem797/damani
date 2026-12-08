@@ -21,8 +21,6 @@ const product = (over = {}) => ({
   invoiceNo: 'INV-1',
   vatNo: '310122393500003',
   serial: null,
-  invoiceImage: '/var/mobile/a.jpg',
-  warrantyImage: null,
   reminders: [30, 7, 1],
   fromQr: true,
   ...over,
@@ -36,7 +34,6 @@ const claim = (over = {}) => ({
   via: 'واتساب',
   createdAt: '2026-11-20T00:00:00.000',
   stage: 1,
-  images: [],
   ...over,
 });
 
@@ -93,6 +90,21 @@ describe('صاحب الحساب', () => {
     await assertFails(setDoc(doc(db, 'users/alice/claims/c2'), claim({ id: 'c2', description: 'x'.repeat(1001) })));
     await assertFails(setDoc(doc(db, 'users/alice'), { name: 'x'.repeat(81) }));
     await assertFails(setDoc(doc(db, 'users/alice/claims/c3'), claim({ id: 'c3', images: Array(21).fill('a') })));
+  });
+
+  test('ما فيه قوائم مفتوحة ولا حقول مسارات (حماية الحصة المجانية)', async () => {
+    const db = alice();
+    const big = 'x'.repeat(90000);
+    await assertFails(setDoc(doc(db, 'users/alice/products/p2'), product({ id: 'p2', reminders: [big] })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p3'), product({ id: 'p3', reminders: [{ a: big }] })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p4'), product({ id: 'p4', reminders: [2] })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p5'), product({ id: 'p5', reminders: [1, 7, 30, 1] })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p6'), product({ id: 'p6', invoiceImage: big })));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/c2'), claim({ id: 'c2', images: [big] })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/p7'), product({ id: 'p7', vat: 1e9 })));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/c3'), claim({ id: 'c3', stage: 5 })));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/c4'), claim({ id: 'c4', productId: 'a/b' })));
+    await assertSucceeds(setDoc(doc(db, 'users/alice/products/p8'), product({ id: 'p8', reminders: [] })));
   });
 
   test('رقم المستند لازم يطابق id', async () => {
