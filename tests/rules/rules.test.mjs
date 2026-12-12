@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, collectionGroup, deleteDoc, doc, getDoc, getDocs, collection, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 let env;
 
@@ -23,6 +23,7 @@ const product = (over = {}) => ({
   serial: null,
   reminders: [30, 7, 1],
   fromQr: true,
+  updatedAt: serverTimestamp(),
   ...over,
 });
 
@@ -34,6 +35,7 @@ const claim = (over = {}) => ({
   via: 'واتساب',
   createdAt: '2026-11-20T00:00:00.000',
   stage: 1,
+  updatedAt: serverTimestamp(),
   ...over,
 });
 
@@ -57,8 +59,10 @@ beforeEach(async () => {
   });
 });
 
-const alice = () => env.authenticatedContext('alice').firestore();
-const bob = () => env.authenticatedContext('bob').firestore();
+// توكن مثل اللي يطلعه Firebase Auth بعد الدخول بالإيميل وكلمة المرور
+const as = (uid, provider = 'password') => env.authenticatedContext(uid, { firebase: { sign_in_provider: provider } }).firestore();
+const alice = () => as('alice');
+const bob = () => as('bob');
 const guest = () => env.unauthenticatedContext().firestore();
 
 describe('صاحب الحساب', () => {
@@ -143,5 +147,63 @@ describe('الافتراضي المنع', () => {
     await assertFails(getDoc(doc(alice(), 'config/app')));
     await assertFails(setDoc(doc(alice(), 'public/x'), { a: 1 }));
     await assertFails(getDocs(collection(alice(), 'users')));
+  });
+});
+
+describe('حد الكتابة (ضد الإغراق)', () => {
+  test('updatedAt لازم يكون وقت السيرفر — ما ينزوّر ولا ينحذف', async () => {
+    const db = alice();
+    const { updatedAt, ...noTime } = product({ id: 'r1' });
+    await assertFails(setDoc(doc(db, 'users/alice/products/r1'), noTime));
+    await assertFails(setDoc(doc(db, 'users/alice/products/r2'), product({ id: 'r2', updatedAt: Timestamp.fromMillis(Date.now() + 60_000) })));
+    await assertFails(setDoc(doc(db, 'users/alice/claims/r3'), claim({ id: 'r3', updatedAt: 'now' })));
+  });
+
+  test('نفس المستند ما ينكتب مرتين ورا بعض', async () => {
+    const db = alice();
+    await assertSucceeds(setDoc(doc(db, 'users/alice/products/r4'), product({ id: 'r4' })));
+    await assertFails(setDoc(doc(db, 'users/alice/products/r4'), product({ id: 'r4', name: 'تعديل سريع' })));
+  });
+
+  test('المستندات القديمة (بدون updatedAt) تقبل أول تعديل', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const { updatedAt, ...old } = product({ id: 'r5' });
+      await setDoc(doc(ctx.firestore(), 'users/alice/products/r5'), old);
+    });
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/products/r5'), product({ id: 'r5', name: 'محدّث' })));
+  });
+});
+
+describe('التوكن (JWT)', () => {
+  test('توكن بطريقة دخول ثانية (مجهول أو مخصص) ما يكفي حتى لو نفس الرقم', async () => {
+    for (const provider of ['anonymous', 'custom']) {
+      const db = as('alice', provider);
+      await assertFails(getDoc(doc(db, 'users/alice/products/p1')));
+      await assertFails(setDoc(doc(db, 'users/alice/products/t1'), product({ id: 't1' })));
+    }
+  });
+});
+
+describe('الحقن (مثل SQL injection) وكشف القاعدة', () => {
+  test('أرقام مستندات فيها رموز أو مسارات تنرفض', async () => {
+    const db = alice();
+    for (const id of ["p1' OR '1'='1", 'p1;DROP', 'a.b', '$where', 'x'.repeat(65)]) { // (".." يرفضه Firestore نفسه قبل القواعد)
+      await assertFails(setDoc(doc(db, `users/alice/products/${encodeURIComponent(id)}`), product({ id })));
+    }
+  });
+
+  test('نص فيه أوامر ينحفظ كنص عادي بس (ما ينفّذ شي)', async () => {
+    const db = alice();
+    const evil = "'; DROP TABLE users; -- <script>alert(1)</script> {$ne: null}";
+    await assertSucceeds(setDoc(doc(db, 'users/alice/products/i1'), product({ id: 'i1', name: evil })));
+    const snap = await getDoc(doc(db, 'users/alice/products/i1'));
+    if (snap.data().name !== evil) throw new Error('changed');
+  });
+
+  test('ما يقدر يسرد المستخدمين ولا يبحث في كل الحسابات', async () => {
+    await assertFails(getDocs(collection(alice(), 'users')));
+    await assertFails(getDocs(query(collectionGroup(alice(), 'products'))));
+    await assertFails(getDocs(query(collectionGroup(alice(), 'claims'))));
+    await assertFails(getDocs(query(collectionGroup(guest(), 'products'))));
   });
 });

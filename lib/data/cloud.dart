@@ -7,8 +7,13 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import 'firebase_config.dart';
+import 'rate_limit.dart';
 import 'store.dart';
 import 'text_clean.dart';
+
+/// نتيجة الحفظ: [synced] السيرفر أكّد إنه وصل، [pending] انحفظ على الجوال وبيرتفع أول ما يرجع النت،
+/// [local] على الجوال بس (بدون حساب أو بيانات تجريبية).
+enum SaveResult { synced, pending, local }
 
 /// الحساب والحفظ السحابي (Firebase): تسجيل بالإيميل، ومزامنة الفواتير وطلبات الضمان.
 ///
@@ -23,6 +28,15 @@ class Cloud extends ChangeNotifier {
   FirebaseFirestore? _db;
   StreamSubscription<User?>? _authSub;
   Timer? _debounce;
+  Timer? _retry;
+  int _failures = 0;
+  Future<bool> _chain = Future.value(true);
+
+  /// أقصى انتظار لرد السيرفر قبل ما نعتبر النت مقطوع (الكتابة تبقى في الطابور وتكمل لحالها لو رجع).
+  static const serverTimeout = Duration(seconds: 12);
+
+  /// انتظار متزايد بين المحاولات لما يفشل الرفع (ما نغرق السيرفر لو النت مقطوع أو فيه ضغط).
+  static const retryDelays = [Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30), Duration(minutes: 1), Duration(minutes: 2), Duration(minutes: 5)];
 
   /// آخر نسخة وصلت للسحابة (رقم العنصر ← محتواه) عشان نرفع اللي تغيّر بس.
   Map<String, String> _sentProducts = {};
@@ -66,12 +80,24 @@ class Cloud extends ChangeNotifier {
   // ─────────────────────────────── الحساب ───────────────────────────────
 
   Future<void> signIn(String email, String password) async {
-    await _need().signInWithEmailAndPassword(email: email.trim(), password: password);
+    final auth = _need();
+    Limits.signIn.hit();
+    await retryNetwork(() => auth.signInWithEmailAndPassword(email: email.trim(), password: password));
+    Limits.signIn.reset(); // دخل صح: نصفّر العداد
     await _afterSignIn();
   }
 
   Future<void> signUp(String name, String email, String password) async {
-    final cred = await _need().createUserWithEmailAndPassword(email: email.trim(), password: password);
+    final auth = _need();
+    Limits.signUp.hit();
+    UserCredential cred;
+    try {
+      cred = await retryNetwork(() => auth.createUserWithEmailAndPassword(email: email.trim(), password: password));
+    } on FirebaseAuthException catch (e) {
+      // النت انقطع بعد ما انشأ الحساب وقبل ما يوصلنا الرد: المحاولة الثانية تقول «مسجّل»، فنجرب ندخل بنفس البيانات.
+      if (e.code != 'email-already-in-use' || !_retriedSignUp) rethrow;
+      cred = await retryNetwork(() => auth.signInWithEmailAndPassword(email: email.trim(), password: password));
+    }
     try {
       await cred.user?.updateDisplayName(cleanText(name, max: TextLimits.name));
       await cred.user?.sendEmailVerification();
@@ -79,10 +105,34 @@ class Cloud extends ChangeNotifier {
     await _afterSignIn(name: name);
   }
 
-  Future<void> resetPassword(String email) => _need().sendPasswordResetEmail(email: email.trim());
+  bool _retriedSignUp = false;
+
+  Future<void> resetPassword(String email) async {
+    final auth = _need();
+    Limits.resetPassword.hit();
+    await retryNetwork(() => auth.sendPasswordResetEmail(email: email.trim()));
+  }
+
+  /// النت ينقطع بنص الطلب: نعيد المحاولة (بانتظار متزايد) قبل ما نقول للمستخدم، وما ننتظر للأبد.
+  Future<T> retryNetwork<T>(Future<T> Function() run, {int tries = 3, Duration timeout = const Duration(seconds: 20)}) async {
+    _retriedSignUp = false;
+    for (var i = 1;; i++) {
+      try {
+        return await run().timeout(timeout);
+      } on TimeoutException {
+        if (i >= tries) throw FirebaseAuthException(code: 'network-request-failed');
+      } on FirebaseAuthException catch (e) {
+        if (e.code != 'network-request-failed' || i >= tries) rethrow;
+      }
+      _retriedSignUp = true;
+      await Future<void>.delayed(Duration(milliseconds: 600 * i));
+    }
+  }
 
   Future<void> signOut() async {
     await flush();
+    _retry?.cancel();
+    _failures = 0;
     await _auth?.signOut();
     _sentProducts = {};
     _sentClaims = {};
@@ -139,6 +189,8 @@ class Cloud extends ChangeNotifier {
     if (!signedIn) return;
     _set(syncing: true);
     try {
+      // التوكن (JWT) عمره ساعة ويتجدد لحاله؛ هنا نتأكد من السيرفر إن الحساب ما انحذف أو انوقف.
+      if (!await _sessionValid()) return;
       final results = await Future.wait([_me.get(), _me.collection('products').get(), _me.collection('claims').get()]);
       final profile = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data();
       // اللي يجي من السحابة ما نثق فيه كمسارات ملفات: الحقول هذي تنشال لو موجودة
@@ -174,7 +226,7 @@ class Cloud extends ChangeNotifier {
         _sentClaims = {for (final e in remoteC.entries) e.key: _enc(e.value)};
         _sentName = remoteName is String ? remoteName : null;
         store.replaceAll(mergedP.values, mergedC.values);
-        await _push();
+        await _pushOnce();
       }
       lastSync = DateTime.now();
       lastError = null;
@@ -186,6 +238,24 @@ class Cloud extends ChangeNotifier {
     }
   }
 
+  /// الجلسة صالحة؟ يجدد التوكن من السيرفر؛ لو الحساب انحذف أو انوقف من مكان ثاني نطلّعه.
+  Future<bool> _sessionValid() async {
+    try {
+      await user?.getIdToken();
+      return true;
+    } on FirebaseAuthException catch (e) {
+      if (const {'user-disabled', 'user-not-found', 'user-token-expired', 'invalid-user-token'}.contains(e.code)) {
+        lastError = e.code;
+        _debounce?.cancel();
+        _retry?.cancel();
+        await _auth?.signOut(); // بدون رفع: السيرفر بيرفض أصلًا
+        notifyListeners();
+        return false;
+      }
+      rethrow;
+    }
+  }
+
   void _onStoreChange() {
     if (!signedIn || syncing) return;
     _debounce?.cancel();
@@ -194,22 +264,62 @@ class Cloud extends ChangeNotifier {
 
   /// يرفع أي تعديل ما ارتفع للحين (يُستدعى قبل الخروج).
   Future<void> flush() async {
-    if (_debounce?.isActive ?? false) {
-      _debounce!.cancel();
+    if ((_debounce?.isActive ?? false) || pending) {
+      _debounce?.cancel();
       await _push();
     }
   }
 
-  Future<void> _push() async {
-    if (!signedIn) return;
-    if (store.isDemo) return; // ما نرفع البيانات التجريبية
+  /// فيه تعديلات على الجوال ما أكّدها السيرفر للحين؟
+  bool get pending {
+    if (!signedIn || store.isDemo) return false;
+    final data = store.backupData();
+    return !mapEquals(_snapshot(data['products'] as List), _sentProducts) ||
+        !mapEquals(_snapshot(data['claims'] as List), _sentClaims) ||
+        (_sentName != store.userName);
+  }
+
+  /// حالة فاتورة وحدة: السيرفر أكّدها، أو تنتظر النت، أو على الجوال بس.
+  SaveResult statusOf(String productId) {
+    if (!signedIn || store.isDemo) return SaveResult.local;
+    final p = store.byId(productId);
+    if (p == null) return SaveResult.local;
+    final now = _snapshot([p.toJson()])[productId];
+    return now != null && _sentProducts[productId] == now ? SaveResult.synced : SaveResult.pending;
+  }
+
+  /// يرفع الحين وينتظر تأكيد السيرفر — نستخدمه قبل ما نقول للمستخدم «تم».
+  /// البيانات انحفظت على الجوال قبلها، فلو النت مقطوع ما يضيع شي: ترتفع لحالها لما يرجع.
+  Future<SaveResult> saveNow() async {
+    if (!signedIn || store.isDemo) return SaveResult.local;
+    _debounce?.cancel();
+    final ok = await _push();
+    return ok && !pending ? SaveResult.synced : SaveResult.pending;
+  }
+
+  /// محاولة رفع وحدة بالمرة (بالترتيب)، عشان ما ترتفع نفس البيانات مرتين بنفس الوقت.
+  Future<bool> _push() => _chain = _chain.then((_) => _pushOnce(), onError: (_) => _pushOnce());
+
+  void _scheduleRetry() {
+    _retry?.cancel();
+    final delay = retryDelays[_failures.clamp(0, retryDelays.length - 1)];
+    _failures++;
+    _retry = Timer(delay, () {
+      if (signedIn && pending) unawaited(_push());
+    });
+  }
+
+  Future<bool> _pushOnce() async {
+    if (!signedIn) return false;
+    if (store.isDemo) return true; // ما نرفع البيانات التجريبية
     final data = store.backupData();
     final nowP = _snapshot(data['products'] as List);
     final nowC = _snapshot(data['claims'] as List);
     final ops = <void Function(WriteBatch)>[];
     void diff(String col, Map<String, String> sent, Map<String, String> now) {
       for (final e in now.entries) {
-        if (sent[e.key] != e.value) ops.add((b) => b.set(_me.collection(col).doc(e.key), jsonDecode(e.value) as Map<String, dynamic>));
+        // updatedAt من ساعة السيرفر: القواعد تستخدمه كحد للكتابة على نفس المستند (ضد الإغراق)
+        if (sent[e.key] != e.value) ops.add((b) => b.set(_me.collection(col).doc(e.key), {...jsonDecode(e.value) as Map<String, dynamic>, 'updatedAt': FieldValue.serverTimestamp()}));
       }
       for (final id in sent.keys) {
         if (!now.containsKey(id)) ops.add((b) => b.delete(_me.collection(col).doc(id)));
@@ -222,19 +332,33 @@ class Cloud extends ChangeNotifier {
       final name = store.userName;
       ops.add((b) => b.set(_me, {'name': name, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true)));
     }
-    if (ops.isEmpty) return;
+    if (ops.isEmpty) return true;
     try {
-      await _commit(ops);
+      await _commit(ops).timeout(serverTimeout);
       _sentProducts = nowP;
       _sentClaims = nowC;
       _sentName = store.userName;
       lastSync = DateTime.now();
       lastError = null;
+      _failures = 0;
+      _retry?.cancel();
+      notifyListeners();
+      return true;
     } catch (e) {
-      lastError = '$e';
+      lastError = e is TimeoutException ? 'timeout' : '$e';
       debugPrint('Cloud.push failed: ${e.runtimeType}');
+      _scheduleRetry();
+      notifyListeners();
+      return false;
     }
-    notifyListeners();
+  }
+
+  /// لما يرجع المستخدم للتطبيق: نرفع اللي ما ارتفع (لو النت رجع وهو برا).
+  void onResume() {
+    if (signedIn && pending) {
+      _failures = 0;
+      unawaited(_push());
+    }
   }
 
   /// Firestore يقبل 500 عملية بالدفعة الوحدة.
@@ -270,7 +394,7 @@ class Cloud extends ChangeNotifier {
   @visibleForTesting
   static Map<String, dynamic> toCloud(Map<String, dynamic> j) => {
         for (final e in j.entries)
-          if (e.key != 'invoiceImage' && e.key != 'warrantyImage' && e.key != 'images')
+          if (e.key != 'invoiceImage' && e.key != 'warrantyImage' && e.key != 'images' && e.key != 'updatedAt')
             e.key: e.key == 'reminders' && e.value is List ? [for (final r in (e.value as List).toSet()) if (const {1, 7, 30}.contains(r)) r] : e.value,
       };
 
@@ -282,6 +406,7 @@ class Cloud extends ChangeNotifier {
 
 /// رسالة مفهومة لأخطاء تسجيل الدخول.
 String authMessage(Object e) {
+  if (e is RateLimited) return e.message;
   if (e is FirebaseAuthException) {
     return switch (e.code) {
       'invalid-email' => 'صيغة الإيميل غير صحيحة',
@@ -289,7 +414,7 @@ String authMessage(Object e) {
       'email-already-in-use' => 'هذا الإيميل مسجّل من قبل — سجّل دخول',
       'weak-password' => 'كلمة المرور ضعيفة — 8 أحرف على الأقل',
       'too-many-requests' => 'محاولات كثيرة، انتظر شوي وحاول مرة ثانية',
-      'network-request-failed' => 'تأكد من اتصالك بالإنترنت',
+      'network-request-failed' => 'النت ضعيف أو مقطوع — جرّبنا 3 مرات. تأكد من اتصالك وحاول مرة ثانية',
       'user-disabled' => 'هذا الحساب موقوف',
       'requires-recent-login' => 'سجّل دخول من جديد وحاول مرة ثانية',
       _ => 'صار خطأ (${e.code})',

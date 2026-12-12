@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:damani/data/backup.dart';
+import 'package:damani/data/cloud.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/data/text_clean.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -195,6 +196,27 @@ void main() {
     test('رقم طلب قصير ما يكسر عرض الطلب', () {
       final c = Claim(id: '7', productId: '1', issue: 'x', description: '', via: 'y', createdAt: DateTime(2026, 3));
       expect(c.number, 'DM-2603-7');
+    });
+  });
+
+  // ما فيه SQL في التطبيق (Firestore)، بس نفس الفكرة: نص المستخدم ما يصير جزء من مسار ولا أمر.
+  group('الحقن (SQL / NoSQL / مسارات)', () {
+    test('أرقام المستندات بنمط ثابت: أي رمز أو مسار ينرفض', () {
+      for (final id in ["1' OR '1'='1", '1; DROP TABLE users', '../users/bob', 'a/b', r'$where', r'{"$ne":null}', '', 'x' * 65]) {
+        expect(Cloud.validId(id), isFalse, reason: id);
+      }
+      expect(Cloud.validId('1733990000123'), isTrue);
+    });
+
+    test('نص فيه أوامر ينحفظ كنص عادي (ما ينقص ولا ينفّذ)', () {
+      const evil = "'; DROP TABLE users; --";
+      expect(cleanText(evil), evil);
+      expect(cleanText('<script>alert(1)</script>'), '<script>alert(1)</script>'); // يتعرض كنص، Flutter ما يشغّل HTML
+    });
+
+    test('ولا حقل من النسخة الاحتياطية يصير مسار في السحابة', () {
+      final j = {'id': '1', 'name': 'x', 'invoiceImage': '../../etc/passwd', 'images': ['/a'], 'updatedAt': 'fake'};
+      expect(Cloud.toCloud(j).keys, unorderedEquals(['id', 'name']));
     });
   });
 }

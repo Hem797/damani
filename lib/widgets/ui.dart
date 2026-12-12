@@ -136,8 +136,11 @@ class StatusBadge extends StatelessWidget {
 enum ButtonKind { primary, secondary, outline, ghost }
 
 class AppButton extends StatelessWidget {
-  const AppButton(this.label, {super.key, this.onPressed, this.icon, this.kind = ButtonKind.primary, this.expand = true, this.height = 52});
+  const AppButton(this.label, {super.key, this.onPressed, this.icon, this.kind = ButtonKind.primary, this.expand = true, this.height = 52, this.loading = false});
   final String label;
+
+  /// يشتغل الحين (يرسل للسيرفر): دائرة تحميل بدل الأيقونة، والزر ما ينضغط.
+  final bool loading;
   final VoidCallback? onPressed;
   final IconData? icon;
   final ButtonKind kind;
@@ -152,23 +155,34 @@ class AppButton extends StatelessWidget {
       ButtonKind.outline => BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.primary200, width: 1.5)),
       ButtonKind.ghost => BoxDecoration(borderRadius: BorderRadius.circular(16)),
     };
-    return SizedBox(
-      width: expand ? double.infinity : null,
-      height: height,
-      child: DecoratedBox(
-        decoration: decoration,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onPressed,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-                if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
-                Text(label, style: AppText.button.copyWith(color: fg)),
-              ]),
+    final enabled = onPressed != null && !loading;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      // الزر المعطّل باهت عشان يبان إنه ما ينضغط (إلا وقت التحميل: يبقى واضح ومعه دائرة)
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: enabled || loading ? 1 : 0.5,
+        child: SizedBox(
+          width: expand ? double.infinity : null,
+          height: height,
+          child: DecoratedBox(
+            decoration: decoration,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled ? onPressed : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    if (loading) ...[SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: fg)), const SizedBox(width: 10)]
+                    else if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+                    Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.button.copyWith(color: fg))),
+                  ]),
+                ),
+              ),
             ),
           ),
         ),
@@ -342,7 +356,7 @@ class SelectChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[Icon(icon, size: 17, color: selected ? Colors.white : AppColors.primary600), const SizedBox(width: 5)],
-            Text(label, style: AppText.caption.copyWith(fontSize: 13, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: fg)),
+            Flexible(child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: AppText.caption.copyWith(fontSize: 13, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: fg))),
             if (count != null) ...[
               const SizedBox(width: 5),
               Container(

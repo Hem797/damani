@@ -27,6 +27,41 @@ Future<void> main() async {
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
+/// الشاشات تزبط على الجوالات الصغيرة والكبيرة:
+/// - حجم الخط من إعدادات الجوال يتطبّق، بس بحدود (0.85–1.3) عشان ما تنكسر الشاشات.
+/// - على الشاشات العريضة (آيباد أو جوال بالعرض) المحتوى يبقى بعرض جوال كبير في النص بدل ما يتمطط.
+class ResponsiveFrame extends StatelessWidget {
+  const ResponsiveFrame({super.key, required this.child});
+  final Widget child;
+  static const maxWidth = 600.0;
+  static const minText = 0.85, maxText = 1.3;
+
+  @override
+  Widget build(BuildContext context) {
+    final framed = MediaQuery.withClampedTextScaling(minScaleFactor: minText, maxScaleFactor: maxText, child: child);
+    final width = MediaQuery.sizeOf(context).width;
+    if (width <= maxWidth) return framed;
+    final side = (width - maxWidth) / 2;
+    final mq = MediaQuery.of(context);
+    return ColoredBox(
+      color: AppColors.muted,
+      child: Center(
+        child: SizedBox(
+          width: maxWidth,
+          child: MediaQuery(
+            data: mq.copyWith(
+              size: Size(maxWidth, mq.size.height),
+              padding: mq.padding.copyWith(left: (mq.padding.left - side).clamp(0, double.infinity), right: (mq.padding.right - side).clamp(0, double.infinity)),
+              viewPadding: mq.viewPadding.copyWith(left: (mq.viewPadding.left - side).clamp(0, double.infinity), right: (mq.viewPadding.right - side).clamp(0, double.infinity)),
+            ),
+            child: framed,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// أسماء الشاشات (المسارات) في التطبيق.
 class Routes {
   Routes._();
@@ -80,6 +115,12 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() => _sync();
 
+  /// رجع للتطبيق: نرفع أي تعديل ما ارتفع (لو النت انقطع وهو برا).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) Cloud.instance.onResume();
+  }
+
   /// إذا تغير الوضع (فاتح/داكن) نعيد رسم كل الشاشات المفتوحة بالألوان الجديدة.
   void _sync() {
     final d = _wantDark();
@@ -99,7 +140,7 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => MaterialApp(
         title: 'ضماني',
         navigatorKey: navigatorKey,
-        builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => LockGate(child: ResponsiveFrame(child: child ?? const SizedBox.shrink())),
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(_dark),
         locale: const Locale('ar'),

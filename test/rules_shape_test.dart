@@ -17,11 +17,12 @@ void main() {
 
   test('حقول الفاتورة = المسموح في validProduct', () {
     final p = Product(id: '1', name: 'a', store: 'b', category: 'c', price: 1, purchased: DateTime(2026), warrantyMonths: 12, addedAt: DateTime(2026));
-    expect(Cloud.toCloud(p.toJson()).keys.toSet(), allowed(rules, 'validProduct'));
+    // updatedAt ينضاف وقت الرفع (من ساعة السيرفر) — حد الكتابة في القواعد
+    expect({...Cloud.toCloud(p.toJson()).keys, 'updatedAt'}, allowed(rules, 'validProduct'));
   });
 
   test('حقول طلب الضمان = المسموح في validClaim', () {
     final c = Claim(id: '1', productId: '1', issue: 'a', description: '', via: 'b', createdAt: DateTime(2026));
-    expect(Cloud.toCloud(c.toJson()).keys.toSet(), allowed(rules, 'validClaim'));
+    expect({...Cloud.toCloud(c.toJson()).keys, 'updatedAt'}, allowed(rules, 'validClaim'));
   });
 }

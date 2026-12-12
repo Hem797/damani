@@ -5,6 +5,7 @@ import '../data/backup.dart';
 import '../data/cloud.dart';
 import '../data/device.dart';
 import '../data/lock.dart';
+import '../data/rate_limit.dart';
 import '../data/reminders.dart';
 import '../data/store.dart';
 import '../main.dart';
@@ -99,7 +100,12 @@ class _BottomNav extends StatelessWidget {
               child: Icon(on ? it.$2 : it.$1, size: 22, color: on ? AppColors.primary700 : AppColors.textTertiary),
             ),
             const SizedBox(height: 3),
-            Text(it.$3, style: AppText.label.copyWith(fontSize: 11, height: 14 / 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? AppColors.primary700 : AppColors.textTertiary)),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(it.$3, style: AppText.label.copyWith(fontSize: 11, height: 14 / 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? AppColors.primary700 : AppColors.textTertiary)),
+              ),
+            ),
           ]),
         ),
       );
@@ -254,6 +260,55 @@ class EmptyState extends StatelessWidget {
 
 // ─────────────────────────────── الرئيسية ───────────────────────────────
 
+/// مزامنة يدوية بحد (القاعدة 15): ما يقدر يضغطها كثير ورا بعض.
+Future<void> syncNow(BuildContext context) async {
+  try {
+    Limits.manualSync.hit();
+  } on RateLimited catch (e) {
+    Device.toast(context, e.message, icon: Icons.hourglass_bottom_rounded);
+    return;
+  }
+  final cloud = Cloud.instance;
+  await cloud.pull();
+  if (!context.mounted) return;
+  final ok = cloud.lastError == null && !cloud.pending;
+  Device.toast(context, ok ? 'كل فواتيرك محفوظة في حسابك' : 'النت ضعيف — بنكمل المحاولة لحالنا', icon: ok ? Icons.cloud_done_rounded : Icons.cloud_off_outlined);
+}
+
+/// شريط يطلع بس لما فيه تعديلات ما وصلت للسيرفر (النت انقطع)، ويقول للمستخدم إنها محفوظة على جواله وبترتفع لحالها.
+class SyncBanner extends StatelessWidget {
+  const SyncBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Cloud.instance,
+        builder: (context, _) {
+          final cloud = Cloud.instance;
+          if (!cloud.signedIn || cloud.lastError == null || !cloud.pending) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Semantics(
+              liveRegion: true,
+              child: Container(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 6, 6),
+                decoration: BoxDecoration(color: AppColors.gold500.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
+                child: Row(children: [
+                  const Icon(Icons.cloud_off_outlined, size: 20, color: AppColors.gold500),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('النت مقطوع أو ضعيف: تعديلاتك محفوظة على جوالك، وبترتفع لحسابك لحالها', style: AppText.caption.copyWith(color: AppColors.textPrimary))),
+                  TextButton(
+                    onPressed: cloud.syncing ? null : () => syncNow(context),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+                    child: Text(cloud.syncing ? '...' : 'حاول الحين'),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}
+
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key, required this.onTab});
   final ValueChanged<int> onTab;
@@ -297,6 +352,7 @@ class HomeTab extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
                   children: [
+                    const SyncBanner(),
                     const _SummaryCard(),
                     const SizedBox(height: 22),
                     Row(children: [
@@ -372,7 +428,9 @@ class _SummaryCard extends StatelessWidget {
           const SizedBox(width: 6),
           Text.rich(TextSpan(children: [TextSpan(text: '$n', style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: ' $l')]), style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white)),
         ]);
-    Widget sep() => Container(width: 1, height: 18, color: Colors.white.withValues(alpha: 0.25));
+    Widget sep() => Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 4), color: Colors.white.withValues(alpha: 0.25));
+    // يصغر شوي على الجوالات الضيقة بدل ما يطلع برا البطاقة
+    Widget fit(Widget w) => Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: w));
     final n = store.underWarranty;
     return Container(
       height: 176,
@@ -387,8 +445,8 @@ class _SummaryCard extends StatelessWidget {
             Row(children: [
               const Icon(Icons.verified_user_rounded, size: 18, color: Colors.white),
               const SizedBox(width: 6),
-              Text('قيمة مشترياتك تحت الضمان', style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.9))),
-              const Spacer(),
+              Expanded(child: Text('قيمة مشترياتك تحت الضمان', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.9)))),
+              const SizedBox(width: 8),
               Container(
                 height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -409,11 +467,11 @@ class _SummaryCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                stat(store.count(WarrantyStatus.active), 'ساري', const Color(0xFF5EE6A0)),
+                fit(stat(store.count(WarrantyStatus.active), 'ساري', const Color(0xFF5EE6A0))),
                 sep(),
-                stat(store.count(WarrantyStatus.expiring), 'ينتهي قريبًا', AppColors.gold500),
+                fit(stat(store.count(WarrantyStatus.expiring), 'ينتهي قريبًا', AppColors.gold500)),
                 sep(),
-                stat(store.count(WarrantyStatus.expired), 'منتهي', const Color(0xFFFF8A8E)),
+                fit(stat(store.count(WarrantyStatus.expired), 'منتهي', const Color(0xFFFF8A8E))),
               ]),
             ),
           ]),
@@ -436,8 +494,13 @@ class _ExpiringCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           ProductTile(icon: p.icon, tone: Tone.warning, size: 40),
-          const Spacer(),
-          StatusBadge(status: WarrantyStatus.expiring, label: left == 0 ? 'اليوم' : daysWord(left)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FittedBox(fit: BoxFit.scaleDown, child: StatusBadge(status: WarrantyStatus.expiring, label: left == 0 ? 'اليوم' : daysWord(left))),
+            ),
+          ),
         ]),
         const SizedBox(height: 10),
         Text(p.name, style: AppText.title.copyWith(fontSize: 13, height: 20 / 13), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -874,7 +937,7 @@ class _StatsTabState extends State<StatsTab> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(icon, size: 16, color: fg), const SizedBox(width: 6), Text(label, style: AppText.caption.copyWith(fontWeight: FontWeight.w600, color: fg))]),
+          Row(children: [Icon(icon, size: 16, color: fg), const SizedBox(width: 6), Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(fontWeight: FontWeight.w600, color: fg)))]),
           const SizedBox(height: 2),
           value,
         ]),
@@ -1004,12 +1067,12 @@ class ProfileTab extends StatelessWidget {
                 _tile(cloud.lastError != null ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, 'الحفظ السحابي',
                     sub: cloud.syncing
                         ? 'جاري المزامنة...'
-                        : cloud.lastError != null
-                            ? 'ما تمت المزامنة — اضغط للمحاولة'
+                        : cloud.lastError != null || cloud.pending
+                            ? 'فيه تعديلات ما ارتفعت — اضغط للمحاولة'
                             : cloud.lastSync != null
                                 ? 'آخر مزامنة ${fmtTime(cloud.lastSync!)} · ${store.products.length} فاتورة'
                                 : '${store.products.length} فاتورة',
-                    onTap: cloud.syncing ? null : () => cloud.pull())
+                    onTap: cloud.syncing ? null : () => syncNow(context))
               else if (cloud.enabled)
                 _tile(Icons.cloud_upload_outlined, 'احفظ فواتيرك في السحابة', sub: 'سجّل بإيميلك وترجع فواتيرك لو غيّرت جوالك', onTap: () => Navigator.of(context).pushNamed(Routes.login))
               else

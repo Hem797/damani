@@ -180,18 +180,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 controller: _pc,
                 itemCount: 3,
                 onPageChanged: (i) => setState(() => _i = i),
-                itemBuilder: (_, i) => Column(children: [
-                  const SizedBox(height: 34),
-                  SizedBox(height: 270, child: Center(child: [const _IlloScan(), const _IlloReminder(), const _IlloStats()][i])),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
+                // الرسمة تصغر على الجوالات القصيرة، والنص ينسحب لو الخط كبير
+                itemBuilder: (_, i) => LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
                     child: Column(children: [
-                      Text(_pages[i].$1, style: AppText.h1, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      Text(_pages[i].$2, style: AppText.body.copyWith(fontSize: 15, height: 25 / 15, color: AppColors.textSecondary), textAlign: TextAlign.center),
+                      SizedBox(height: box.maxHeight < 420 ? 12 : 34),
+                      SizedBox(
+                        height: (box.maxHeight * 0.5).clamp(150.0, 270.0),
+                        child: FittedBox(child: SizedBox(width: 360, height: 270, child: Center(child: [const _IlloScan(), const _IlloReminder(), const _IlloStats()][i]))),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 22, 28, 12),
+                        child: Column(children: [
+                          Text(_pages[i].$1, style: AppText.h1, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          Text(_pages[i].$2, style: AppText.body.copyWith(fontSize: 15, height: 25 / 15, color: AppColors.textSecondary), textAlign: TextAlign.center),
+                        ]),
+                      ),
                     ]),
                   ),
-                ]),
+                ),
               ),
             ),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [

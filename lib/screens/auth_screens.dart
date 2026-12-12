@@ -214,8 +214,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     ] else
                       const SizedBox(height: 18),
                     AppButton(
-                      _busy ? 'لحظة...' : !_cloud ? 'ابدأ' : _signup ? 'إنشاء الحساب' : 'تسجيل الدخول',
-                      onPressed: _busy ? null : _submit,
+                      _busy ? (_signup ? 'جاري إنشاء حسابك...' : 'جاري الدخول...') : !_cloud ? 'ابدأ' : _signup ? 'إنشاء الحساب' : 'تسجيل الدخول',
+                      loading: _busy,
+                      onPressed: _submit,
                     ),
                     if (_cloud) ...[
                       const SizedBox(height: 10),

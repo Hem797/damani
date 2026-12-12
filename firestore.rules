@@ -4,6 +4,10 @@ rules_version = '2';
 // - كل مستخدم يقرأ ويكتب بياناته هو بس (users/{uid})، وأي مسار ثاني ممنوع (الافتراضي المنع).
 // - كل مستند لازم يكون بنفس شكل اللي يرسله التطبيق بالضبط: الحقول المعروفة بس، بأنواعها، وبحد للطول
 //   (ولا قوائم مفتوحة يقدر أحد يعبيها بنصوص ضخمة ويستهلك حصة المشروع المجانية).
+// - حد للكتابة (ضد الإغراق/DDoS من حساب واحد): كل فاتورة أو طلب لازم يحمل updatedAt = وقت السيرفر،
+//   وما ينكتب نفس المستند أكثر من مرة كل ثانيتين.
+// - الهوية من توكن Firebase (JWT موقّع ومتحقق منه في السيرفر، عمره ساعة) وبدخول الإيميل بس.
+// - ما فيه SQL: المسارات بأرقام مستندات بنمط ثابت، والحقول بقائمة ثابتة — ما فيه شي يتركّب من نص المستخدم.
 // - الاختبارات: tests/rules (npm --prefix tests/rules test).
 // ملاحظة: حدود الطول هنا أوسع من حدود التطبيق (lib/data/text_clean.dart) عشان الحروف العربية والإيموجي.
 service cloud.firestore {
@@ -17,17 +21,28 @@ service cloud.firestore {
 
       match /products/{docId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && validProduct(request.resource.data, docId);
+        allow create, update: if isOwner(uid) && validProduct(request.resource.data, docId) && writeRate();
       }
 
       match /claims/{docId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && validClaim(request.resource.data, docId);
+        allow create, update: if isOwner(uid) && validClaim(request.resource.data, docId) && writeRate();
       }
     }
 
+    // صاحب البيانات: توكن صالح (Firebase يتحقق من توقيعه وصلاحيته)، بدخول الإيميل وكلمة المرور، ونفس الرقم
     function isOwner(uid) {
-      return request.auth != null && request.auth.uid == uid;
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    // حد الكتابة: updatedAt لازم يكون وقت السيرفر الحين (ما يقدر يزوّره)، وآخر كتابة قبل ثانيتين على الأقل
+    function writeRate() {
+      return request.resource.data.updatedAt == request.time
+        && (resource == null
+            || !('updatedAt' in resource.data)
+            || request.time > resource.data.updatedAt + duration.value(2, 's'));
     }
 
     function validId(d, docId) {
@@ -46,8 +61,8 @@ service cloud.firestore {
     function validProduct(d, docId) {
       // مسارات الصور ما ترتفع للسحابة (الصور على الجوال بس)، فحقولها ممنوعة هنا
       return d.keys().hasOnly(['id', 'name', 'store', 'category', 'price', 'vat', 'purchased', 'addedAt', 'warrantyMonths',
-                               'returnDays', 'invoiceNo', 'vatNo', 'serial', 'reminders', 'fromQr'])
-        && d.keys().hasAll(['id', 'name', 'store', 'category', 'price', 'purchased', 'addedAt', 'warrantyMonths'])
+                               'returnDays', 'invoiceNo', 'vatNo', 'serial', 'reminders', 'fromQr', 'updatedAt'])
+        && d.keys().hasAll(['id', 'name', 'store', 'category', 'price', 'purchased', 'addedAt', 'warrantyMonths', 'updatedAt'])
         && validId(d, docId)
         && str(d, 'name', 200) && d.name.size() > 0
         && str(d, 'store', 200)
@@ -67,8 +82,8 @@ service cloud.firestore {
     }
 
     function validClaim(d, docId) {
-      return d.keys().hasOnly(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'stage'])
-        && d.keys().hasAll(['id', 'productId', 'issue', 'description', 'via', 'createdAt'])
+      return d.keys().hasOnly(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'stage', 'updatedAt'])
+        && d.keys().hasAll(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'updatedAt'])
         && validId(d, docId)
         && d.productId is string && d.productId.matches('^[A-Za-z0-9_-]{1,64}$')
         && str(d, 'issue', 80)

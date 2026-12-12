@@ -1,4 +1,5 @@
 import 'package:damani/data/cloud.dart';
+import 'package:damani/data/rate_limit.dart';
 import 'package:damani/data/store.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -17,6 +18,7 @@ void main() {
   Future<List<String>> remoteNames() async => [for (final d in (await db.collection('users').doc('u1').collection('products').get()).docs) d['name'] as String]..sort();
 
   setUp(() async {
+    Limits.resetAll();
     SharedPreferences.setMockInitialValues({});
     await store.load(); // جوال جديد: بيانات تجريبية
     db = FakeFirebaseFirestore();

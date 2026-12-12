@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../data/cloud.dart';
 import '../data/device.dart';
+import '../data/rate_limit.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
@@ -410,7 +414,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     if (m != null) setState(() => _warrantyMonths = m);
   }
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return; // ضغطتين ورا بعض ما تسوي فاتورتين
     setState(() => _tried = true);
     final price = _price;
     final name = cleanText(_name.text, max: TextLimits.name), shop = cleanText(_store.text, max: TextLimits.store);
@@ -437,8 +444,13 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       reminders: _remind ? [for (final e in _reminders.entries) if (e.value) e.key] : const [],
       fromQr: _qr,
     );
+    // تنحفظ على الجوال أول (ما تضيع لو النت انقطع)، وبعدين ننتظر تأكيد السيرفر قبل شاشة «تم».
+    setState(() => _saving = true);
+    final nav = Navigator.of(context);
     store.add(p);
-    Navigator.of(context).pushReplacementNamed(Routes.success, arguments: p.id);
+    await Cloud.instance.saveNow();
+    if (!mounted) return;
+    nav.pushReplacementNamed(Routes.success, arguments: p.id);
   }
 
   Widget _auto(String label, String value, {bool last = false, bool ltr = false}) => InfoRow(
@@ -695,7 +707,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
               ],
             ),
           ),
-          BottomActionBar(child: AppButton('حفظ الفاتورة', icon: Icons.save_outlined, onPressed: _save)),
+          BottomActionBar(child: AppButton(_saving ? 'جاري الحفظ في حسابك...' : 'حفظ الفاتورة', icon: Icons.save_outlined, loading: _saving, onPressed: _save)),
         ]),
       ),
     );
@@ -732,8 +744,17 @@ class SuccessScreen extends StatelessWidget {
     final nav = Navigator.of(context);
     return Scaffold(
       body: SafeArea(
-        child: Column(children: [
-          Directionality(
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(children: [
+          // الرسمة تصغر على الجوالات القصيرة بدل ما تدف الأزرار برا الشاشة
+          SizedBox(
+            height: (box.maxHeight * 0.34).clamp(140.0, 290.0),
+            child: FittedBox(
+              child: Directionality(
             textDirection: TextDirection.ltr,
             child: SizedBox(
               width: 360,
@@ -762,10 +783,19 @@ class SuccessScreen extends StatelessWidget {
               ]),
             ),
           ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Column(children: [
-              Text('تم حفظ الفاتورة بنجاح!', style: AppText.h1, textAlign: TextAlign.center),
+              ListenableBuilder(
+                listenable: Cloud.instance,
+                builder: (context, _) => Text(
+                  Cloud.instance.statusOf(p.id) == SaveResult.pending ? 'انحفظت الفاتورة على جوالك' : 'تم حفظ الفاتورة بنجاح!',
+                  style: AppText.h1,
+                  textAlign: TextAlign.center,
+                ),
+              ),
               const SizedBox(height: 8),
               Text.rich(
                 TextSpan(children: [
@@ -800,9 +830,10 @@ class SuccessScreen extends StatelessWidget {
               ]),
             ),
           ),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: SyncStatusChip(productId: p.id)),
           const Spacer(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: Column(children: [
               AppButton('عرض الفاتورة', onPressed: () {
                 nav.pushNamedAndRemoveUntil(Routes.home, (_) => false);
@@ -813,9 +844,51 @@ class SuccessScreen extends StatelessWidget {
             ]),
           ),
         ]),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
+}
+
+/// حالة الحفظ في السحابة بكلام واضح: السيرفر أكّد، أو تنتظر النت (وتنرفع لحالها)، أو على الجوال بس.
+class SyncStatusChip extends StatelessWidget {
+  const SyncStatusChip({super.key, required this.productId});
+  final String productId;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Cloud.instance,
+        builder: (context, _) {
+          final cloud = Cloud.instance;
+          final status = cloud.statusOf(productId);
+          final (IconData icon, Color color, String text) = switch (status) {
+            SaveResult.synced => (Icons.cloud_done_rounded, AppColors.success500, 'محفوظة في حسابك — السيرفر أكّد الحفظ'),
+            SaveResult.pending => (Icons.cloud_upload_outlined, AppColors.gold500, 'محفوظة على جوالك، وبترتفع لحسابك أول ما يرجع النت'),
+            SaveResult.local => (Icons.phone_iphone_rounded, AppColors.primary600, 'محفوظة على جوالك'),
+          };
+          return Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14)),
+              child: Row(children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(width: 8),
+                Expanded(child: Text(text, style: AppText.captionMedium)),
+                if (status == SaveResult.pending)
+                  TextButton(
+                    onPressed: () => cloud.saveNow(),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 40)),
+                    child: const Text('حاول الحين'),
+                  ),
+              ]),
+            ),
+          );
+        },
+      );
 }
 
 /// تظهر إذا المنتج أو الطلب انحذف.
@@ -887,6 +960,13 @@ class _ClaimScreenState extends State<ClaimScreen> {
   }
 
   Future<void> _send(Product p) async {
+    // حد للرسائل (القاعدة 15): ما يرسل طلبات صيانة ورا بعض ويزعج المتجر
+    try {
+      Limits.claims.hit();
+    } on RateLimited catch (e) {
+      Device.toast(context, e.message, icon: Icons.hourglass_bottom_rounded);
+      return;
+    }
     final text = _message(p);
     final nav = Navigator.of(context);
     final c = Claim(id: store.newId(), productId: p.id, issue: _issues[_issue], description: cleanMultiline(_desc.text, max: TextLimits.description), via: _vias[_via], createdAt: DateTime.now(), images: List.of(_images));
@@ -899,6 +979,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
         if (mounted) await Device.copy(context, text, message: 'تم نسخ الطلب — الصقه في محادثة المتجر');
     }
     store.addClaim(c);
+    unawaited(Cloud.instance.saveNow());
     nav.pushReplacementNamed(Routes.tracking, arguments: c.id);
   }
 
