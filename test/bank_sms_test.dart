@@ -1,5 +1,6 @@
 // رسائل البنوك: القراءة والتصنيف (أمثلة بأشكال رسائل البنوك السعودية، والأرقام وهمية).
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:damani/data/bank_sms.dart';
 import 'package:damani/data/store.dart';
@@ -277,8 +278,18 @@ void main() {
         await open(tester, SmsSetupScreen(ios: ios));
         expect(find.textContaining(ios ? 'الاختصارات' : 'مشاركة'), findsWidgets);
         expect(find.textContaining('رقم البطاقة'), findsOneWidget);
+        expect(find.byType(Image), ios ? findsWidgets : findsNothing);
+        expect(tester.takeException(), isNull);
       });
     }
+
+    test('كل صور الدليل موجودة، وصغيرة (أقل من 60KB)', () {
+      for (final s in SmsSetupScreen.iosSteps) {
+        final f = File(s.image!);
+        expect(f.existsSync(), isTrue, reason: s.image);
+        expect(f.lengthSync(), lessThan(60 * 1024), reason: s.image);
+      }
+    });
   });
 }
 

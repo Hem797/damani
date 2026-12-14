@@ -353,6 +353,9 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
   }
 }
 
+/// خطوة في دليل الإعداد: عنوان قصير، وشرح بسيط، وصورة (من iOS 27 الحقيقي) عليها إطار أحمر على المكان اللي تضغطه.
+typedef SetupStep = ({String title, String text, String? image});
+
 /// خطوات التسجيل التلقائي (مرة وحدة).
 class SmsSetupScreen extends StatelessWidget {
   const SmsSetupScreen({super.key, this.ios});
@@ -360,23 +363,27 @@ class SmsSetupScreen extends StatelessWidget {
   /// للاختبارات: نجبر شكل iPhone أو Android.
   final bool? ios;
 
+  static const iosSteps = <SetupStep>[
+    (title: 'افتح «الاختصارات»', text: 'اضغط السهم اللي فوق، بعدين اضغط «التحكم التلقائي».', image: 'assets/guide/ios_1.jpg'),
+    (title: 'اضغط زر +', text: 'الزر اللي تحت في النص.', image: 'assets/guide/ios_2.jpg'),
+    (title: 'اختر «رسالة»', text: 'اضغط «التحكم التلقائي» اللي فوق، وانزل شوي واضغط «رسالة».', image: 'assets/guide/ios_3.jpg'),
+    (title: 'اكتب اسم البنك', text: 'اضغط «المرسل» واكتب اسم البنك بالضبط مثل ما يطلع في رسائلك (مثل AlRajhiBank)، بعدين اضغط ✓.', image: 'assets/guide/ios_4.jpg'),
+    (title: 'اكتب كلمة «شراء»', text: 'اضغط «إضافة فلتر»، بعدين اضغط «نص» واكتب: شراء', image: 'assets/guide/ios_5.jpg'),
+    (title: 'أضف ضماني', text: 'في «بحث» اللي تحت اكتب: ضماني، واضغط «سجّل رسالة بنك في ضماني».', image: 'assets/guide/ios_6.jpg'),
+    (title: 'اربط الرسالة', text: 'اضغط «نص الرسالة» واختر «إدخال الاختصار».', image: 'assets/guide/ios_7.jpg'),
+    (title: 'خلاص!', text: 'اضغط السهم اللي فوق عشان ينحفظ. لازم تشوف الزر أخضر. من الحين أي رسالة شراء من البنك تنسجل لحالها.', image: 'assets/guide/ios_8.jpg'),
+  ];
+
+  static const androidSteps = <SetupStep>[
+    (title: 'افتح رسالة البنك', text: 'في تطبيق الرسائل، اضغط مطوّل على رسالة الشراء.', image: null),
+    (title: 'اختر «مشاركة»', text: 'وبعدها اختر «ضماني».', image: null),
+    (title: 'خلاص!', text: 'تنسجل الرسالة وتتصنف لحالها.', image: null),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final isIos = ios ?? (!kIsWeb && Platform.isIOS);
-    final steps = isIos
-        ? const [
-            ('افتح تطبيق «الاختصارات»', 'من تحت اختر «الأتمتة»، وبعدها «+» أو «أتمتة جديدة».'),
-            ('اختر «رسالة»', '«المرسل»: اختر اسم البنك (مثل AlRajhiBank). و«الرسالة تحتوي على»: شراء'),
-            ('اختر «تشغيل فورًا»', 'عشان ما يسألك كل مرة، وبعدها «التالي».'),
-            ('أضف إجراء ضماني', '«أتمتة جديدة فارغة» ← «إضافة إجراء» ← ابحث «ضماني» ← «سجّل رسالة بنك في ضماني».'),
-            ('اربط نص الرسالة', 'اضغط «نص الرسالة» في الإجراء واختر «الرسالة» (Shortcut Input)، وبعدها «تم».'),
-            ('خلاص!', 'كل رسالة شراء من البنك تنسجل وتتصنف لحالها، وتشوفها أول ما تفتح ضماني. كرر الخطوات لكل بنك عندك، وللرسائل الإنجليزية خل الكلمة Purchase.'),
-          ]
-        : const [
-            ('افتح رسالة البنك', 'في تطبيق الرسائل، اضغط مطولًا على رسالة الشراء.'),
-            ('اختر «مشاركة»', 'وبعدها اختر «ضماني».'),
-            ('خلاص!', 'تنسجل الرسالة وتتصنف لحالها. (القراءة التلقائية للرسائل على أندرويد تحتاج موافقة خاصة من Google Play.)'),
-          ];
+    final steps = isIos ? iosSteps : androidSteps;
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -385,24 +392,19 @@ class SmsSetupScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
-                for (final (i, (t, d)) in steps.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: AppCard(
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle),
-                          child: Text('${i + 1}', style: AppText.title.copyWith(color: Colors.white, fontSize: 14)),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: AppText.title), const SizedBox(height: 2), Text(d, style: AppText.caption)])),
-                      ]),
-                    ),
+                for (final (i, s) in steps.indexed) Padding(padding: const EdgeInsets.only(bottom: 12), child: _StepCard(number: i + 1, step: s)),
+                if (isIos)
+                  AppCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('نصايح', style: AppText.title),
+                      const SizedBox(height: 6),
+                      Text('• عندك أكثر من بنك؟ اضغط + اللي جنب اسم البنك وأضف الثاني.', style: AppText.caption),
+                      const SizedBox(height: 4),
+                      Text('• ما اشتغل؟ افتح الاختصار ← زر ⓘ ← «الخصوصية»، وتأكد إن «السماح بالتشغيل عند القفل» و«ضماني» شغّالين.', style: AppText.caption),
+                    ]),
                   ),
-                const SizedBox(height: 6),
+                if (!isIos) Text('القراءة التلقائية للرسائل على أندرويد تحتاج موافقة خاصة من Google Play، فنستخدم المشاركة.', style: AppText.caption),
+                const SizedBox(height: 12),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary700),
                   const SizedBox(width: 8),
@@ -418,6 +420,62 @@ class SmsSetupScreen extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+class _StepCard extends StatelessWidget {
+  const _StepCard({required this.number, required this.step});
+  final int number;
+  final SetupStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = step.image;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle),
+            child: Text('$number', style: AppText.title.copyWith(color: Colors.white, fontSize: 14)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(step.title, style: AppText.title), const SizedBox(height: 2), Text(step.text, style: AppText.caption)])),
+        ]),
+        if (image != null) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            label: 'صورة الخطوة $number — اضغط للتكبير',
+            button: true,
+            child: GestureDetector(
+              onTap: () => showDialog<void>(
+                context: context,
+                barrierColor: Colors.black87,
+                builder: (ctx) => GestureDetector(
+                  onTap: () => Navigator.of(ctx).pop(),
+                  child: InteractiveViewer(maxScale: 4, child: Center(child: Image.asset(image))),
+                ),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
+                      child: Image.asset(image, fit: BoxFit.fitWidth, cacheWidth: 680),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]),
     );
   }
 }

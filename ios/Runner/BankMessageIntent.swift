@@ -42,6 +42,11 @@ struct LogBankMessageIntent: AppIntent {
   @Parameter(title: "نص الرسالة")
   var message: String
 
+  /// يطلع كسطر واحد في «الاختصارات»: «سجّل [الرسالة] في ضماني» — تضغط على الكلمة الزرقا وتختار الرسالة.
+  static var parameterSummary: some ParameterSummary {
+    Summary("سجّل \(\.$message) في ضماني")
+  }
+
   func perform() async throws -> some IntentResult {
     BankInboxStore.append(message)
     return .result()
