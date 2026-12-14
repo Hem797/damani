@@ -17,6 +17,8 @@ dependencies:
   firebase_auth: 7.1.0
   # تشغيل Firebase (lib/data/cloud.dart)
   firebase_core: 5.2.0
+  # نسخة صور الفواتير في حساب المستخدم (lib/data/image_backup.dart)
+  firebase_storage: 14.1.0
   flutter:
     sdk: flutter
   # تنبيهات قبل انتهاء الضمان (lib/data/reminders.dart)
@@ -25,6 +27,8 @@ dependencies:
     sdk: flutter
   # المنطقة الزمنية للتنبيهات المجدولة (lib/data/reminders.dart)
   flutter_timezone: 5.1.1
+  # استيراد فواتير المتاجر من Gmail بصلاحية قراءة فقط (lib/data/email_import.dart)
+  google_sign_in: 7.2.0
   # تصوير الفاتورة أو اختيارها من المعرض (lib/data/device.dart)
   image_picker: 1.2.4
   # قفل التطبيق بالبصمة (lib/data/lock.dart)
@@ -53,6 +57,13 @@ dev_dependencies:
   fake_cloud_firestore: 4.5.0
   # حساب وهمي لاختبارات المزامنة (test/cloud_test.dart)
   firebase_auth_mocks: 0.16.0
+
+
+# القاعدة 17: نسخ google_sign_in الفرعية الأحدث عمرها أقل من أسبوعين (6.4.1 في 2026-12-10)،
+# فنثبّت اللي قبلها. شيل هذا القسم لما يصير عمر الأحدث أسبوعين وأكثر.
+dependency_overrides:
+  google_sign_in_android: 7.2.19
+  google_sign_in_ios: 6.4.0
 
 flutter:
   uses-material-design: true

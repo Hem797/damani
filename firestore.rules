@@ -58,10 +58,20 @@ service cloud.firestore {
       return !(k in d) || d[k] == null || str(d, k, n);
     }
 
+    // نفس نمط الاسم في storage.rules
+    function imageName(v) {
+      return v is string && v.matches('^[A-Za-z0-9_-]{1,80}[.][A-Za-z]{3,4}$');
+    }
+
+    function optImageRef(d, k) {
+      return !(k in d) || d[k] == null || imageName(d[k]);
+    }
+
     function validProduct(d, docId) {
       // مسارات الصور ما ترتفع للسحابة (الصور على الجوال بس)، فحقولها ممنوعة هنا
       return d.keys().hasOnly(['id', 'name', 'store', 'category', 'price', 'vat', 'purchased', 'addedAt', 'warrantyMonths',
-                               'returnDays', 'invoiceNo', 'vatNo', 'serial', 'reminders', 'fromQr', 'updatedAt'])
+                               'returnDays', 'invoiceNo', 'vatNo', 'serial', 'reminders', 'fromQr', 'updatedAt',
+                               'invoiceImageRef', 'warrantyImageRef'])
         && d.keys().hasAll(['id', 'name', 'store', 'category', 'price', 'purchased', 'addedAt', 'warrantyMonths', 'updatedAt'])
         && validId(d, docId)
         && str(d, 'name', 200) && d.name.size() > 0
@@ -78,11 +88,14 @@ service cloud.firestore {
         && optString(d, 'serial', 150)
         // التذكيرات من قائمة ثابتة (قبل 30 و7 أيام ويوم) — ما تقبل نصوص أو قيم ثانية
         && (!('reminders' in d) || (d.reminders is list && d.reminders.size() <= 3 && d.reminders.toSet().hasOnly([1, 7, 30])))
-        && (!('fromQr' in d) || d.fromQr is bool);
+        && (!('fromQr' in d) || d.fromQr is bool)
+        // اسم الصورة في Storage (users/{uid}/images/{اسم}) — اسم بس، مو مسار ولا رابط
+        && optImageRef(d, 'invoiceImageRef')
+        && optImageRef(d, 'warrantyImageRef');
     }
 
     function validClaim(d, docId) {
-      return d.keys().hasOnly(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'stage', 'updatedAt'])
+      return d.keys().hasOnly(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'stage', 'updatedAt', 'imageRefs'])
         && d.keys().hasAll(['id', 'productId', 'issue', 'description', 'via', 'createdAt', 'updatedAt'])
         && validId(d, docId)
         && d.productId is string && d.productId.matches('^[A-Za-z0-9_-]{1,64}$')
@@ -90,7 +103,18 @@ service cloud.firestore {
         && str(d, 'description', 1000)
         && str(d, 'via', 80)
         && str(d, 'createdAt', 40)
-        && (!('stage' in d) || (d.stage is int && d.stage >= 0 && d.stage <= 4));
+        && (!('stage' in d) || (d.stage is int && d.stage >= 0 && d.stage <= 4))
+        && (!('imageRefs' in d) || (d.imageRefs is list && d.imageRefs.size() <= 10
+            && (d.imageRefs.size() == 0 || imageName(d.imageRefs[0]))
+            && (d.imageRefs.size() <= 1 || imageName(d.imageRefs[1]))
+            && (d.imageRefs.size() <= 2 || imageName(d.imageRefs[2]))
+            && (d.imageRefs.size() <= 3 || imageName(d.imageRefs[3]))
+            && (d.imageRefs.size() <= 4 || imageName(d.imageRefs[4]))
+            && (d.imageRefs.size() <= 5 || imageName(d.imageRefs[5]))
+            && (d.imageRefs.size() <= 6 || imageName(d.imageRefs[6]))
+            && (d.imageRefs.size() <= 7 || imageName(d.imageRefs[7]))
+            && (d.imageRefs.size() <= 8 || imageName(d.imageRefs[8]))
+            && (d.imageRefs.size() <= 9 || imageName(d.imageRefs[9]))));
     }
   }
 }

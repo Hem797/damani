@@ -9,6 +9,8 @@ import 'data/store.dart';
 import 'screens/auth_screens.dart';
 import 'screens/flow_screens.dart';
 import 'screens/main_shell.dart';
+import 'screens/email_import_screen.dart';
+import 'screens/resale_screen.dart';
 import 'screens/product_screens.dart';
 import 'screens/splash_onboarding.dart';
 import 'theme/app_theme.dart';
@@ -81,6 +83,8 @@ class Routes {
   static const claim = '/claim';
   static const tracking = '/tracking';
   static const notifications = '/notifications';
+  static const resale = '/resale';
+  static const emailImport = '/email-import';
 }
 
 class DamaniApp extends StatefulWidget {
@@ -191,6 +195,10 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
         page = TrackingScreen(claimId: s.arguments is String ? s.arguments as String : (store.claims.isEmpty ? '' : store.claims.last.id));
       case Routes.notifications:
         page = const NotificationsScreen();
+      case Routes.emailImport:
+        page = const EmailImportScreen();
+      case Routes.resale:
+        page = ResaleScreen(productId: _id(s.arguments));
       default:
         page = const SplashScreen();
     }

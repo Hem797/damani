@@ -12,6 +12,9 @@ import 'text_clean.dart';
 export 'demo_data.dart';
 export 'models.dart';
 
+/// سطر في تقرير المصاريف: الاسم، المجموع، عدد الفواتير، ونسبته من الإجمالي (0..1).
+typedef SpendRow = ({String name, double total, int count, double share});
+
 /// مخزن بيانات التطبيق: الفواتير وطلبات الضمان وبيانات المستخدم،
 /// محفوظة على الجهاز (SharedPreferences) وتتحدث الشاشات تلقائيًا عند أي تغيير.
 final store = AppStore._();
@@ -314,6 +317,33 @@ class AppStore extends ChangeNotifier {
     return out;
   }
 
+  /// المصاريف مجمّعة (حسب الفئة أو المتجر): من الأكبر، ومع عدد الفواتير ونسبة كل وحدة.
+  List<SpendRow> spendBy(Iterable<Product> items, String Function(Product) key) {
+    final total = items.fold(0.0, (s, p) => s + p.price);
+    final sums = <String, double>{};
+    final counts = <String, int>{};
+    for (final p in items) {
+      final k = key(p).trim().isEmpty ? 'غير محدد' : key(p).trim();
+      sums[k] = (sums[k] ?? 0) + p.price;
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+    final rows = [for (final e in sums.entries) (name: e.key, total: e.value, count: counts[e.key]!, share: total > 0 ? e.value / total : 0.0)];
+    rows.sort((a, b) {
+      final c = b.total.compareTo(a.total);
+      return c != 0 ? c : b.count.compareTo(a.count);
+    });
+    return rows;
+  }
+
+  List<SpendRow> byCategory(Iterable<Product> items) => spendBy(items, (p) => p.category);
+  List<SpendRow> byStore(Iterable<Product> items) => spendBy(items, (p) => p.store);
+
+  /// متوسط الصرف الشهري في السنة (للأشهر اللي مرت بس في السنة الحالية).
+  double monthlyAverage(int y) {
+    final months = y == today.year ? today.month : 12;
+    return totalYear(y) / months;
+  }
+
   List<(String, double)> topStores(Iterable<Product> items, {int n = 3}) {
     final m = <String, double>{};
     for (final p in items) {
@@ -344,6 +374,16 @@ class AppStore extends ChangeNotifier {
   void addClaim(Claim c) {
     _setDemo(false);
     _claims.add(c);
+    _saveClaims();
+    notifyListeners();
+  }
+
+  /// صور طلب الصيانة (بعد ما تنزل من الحساب على جوال جديد).
+  void setClaimImages(String id, List<String> images) {
+    final i = _claims.indexWhere((c) => c.id == id);
+    if (i < 0) return;
+    final c = _claims[i];
+    _claims[i] = Claim(id: c.id, productId: c.productId, issue: c.issue, description: c.description, via: c.via, createdAt: c.createdAt, stage: c.stage, images: images);
     _saveClaims();
     notifyListeners();
   }

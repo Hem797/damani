@@ -5,6 +5,7 @@ import 'package:damani/data/backup.dart';
 import 'package:damani/data/cloud.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/data/text_clean.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -217,6 +218,34 @@ void main() {
     test('ولا حقل من النسخة الاحتياطية يصير مسار في السحابة', () {
       final j = {'id': '1', 'name': 'x', 'invoiceImage': '../../etc/passwd', 'images': ['/a'], 'updatedAt': 'fake'};
       expect(Cloud.toCloud(j).keys, unorderedEquals(['id', 'name']));
+    });
+  });
+
+  group('الأرقام العربية تتحول لإنجليزي', () {
+    TextEditingValue type(TextInputFormatter f, String t) => f.formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length)));
+
+    test('العربية والفارسية والفاصلة العشرية', () {
+      expect(toLatinDigits('٠١٢٣٤٥٦٧٨٩'), '0123456789');
+      expect(toLatinDigits('۰۱۲۳۴۵۶۷۸۹'), '0123456789');
+      expect(toLatinDigits('١٬٢٣٤٫٥٠'), '1,234.50');
+      expect(toLatinDigits('شاشة ٢٧ بوصة'), 'شاشة 27 بوصة');
+      expect(toLatinDigits('بدون أرقام'), 'بدون أرقام');
+    });
+
+    test('خانة النص: يحوّل الأرقام ويخلي الباقي', () {
+      final v = type(const LatinDigitsFormatter(), 'INV-٢٦-١١٨');
+      expect(v.text, 'INV-26-118');
+      expect(v.selection.baseOffset, v.text.length);
+    });
+
+    test('خانة المبلغ: أرقام ونقطة وحدة بس', () {
+      expect(type(const DecimalDigitsFormatter(), '٤٩٩٫٥').text, '499.5');
+      expect(type(const DecimalDigitsFormatter(), '١٬١٤٩').text, '1149');
+      expect(type(const DecimalDigitsFormatter(), '12.3.4ر.س').text, '12.34');
+    });
+
+    test('خانة الأيام: أرقام بس', () {
+      expect(type(const IntDigitsFormatter(), '٤٥ يوم').text, '45');
     });
   });
 }

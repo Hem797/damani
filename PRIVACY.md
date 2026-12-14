@@ -8,17 +8,18 @@
 - **الفواتير وبيانات الضمان** اللي تضيفها: اسم المنتج، المتجر، السعر، الضريبة، التاريخ، مدة الضمان، الرقم التسلسلي.
 - **طلبات الصيانة** اللي تسجّلها داخل التطبيق.
 - **اسمك**، و**إيميلك** إذا أنشأت حساب.
-- **الصور** (الفاتورة وبطاقة الضمان وصور الأعطال): تنحفظ داخل التطبيق على جوالك فقط، وما ترتفع لأي خادم.
+- **الصور** (الفاتورة وبطاقة الضمان وصور الأعطال): تنحفظ داخل التطبيق على جوالك، وإذا سجّلت بإيميلك ترتفع نسخة منها لحسابك (شوف «وين تنحفظ»).
 
 ## وين تنحفظ
 - بدون حساب: كل البيانات على جوالك فقط.
-- مع حساب: تنحفظ نسخة من بياناتك (بدون الصور) في Google Firebase (Authentication وCloud Firestore) عشان ترجع لو غيّرت جوالك. الاتصال مشفّر (HTTPS)، وقواعد قاعدة البيانات تمنع أي حساب غير حسابك من قراءتها أو تعديلها.
+- مع حساب: تنحفظ نسخة من بياناتك وصورك في Google Firebase (Authentication وCloud Firestore وCloud Storage) عشان ترجع لو غيّرت جوالك. الاتصال مشفّر (HTTPS)، وقواعد قاعدة البيانات وتخزين الصور تمنع أي حساب غير حسابك من قراءتها أو تعديلها. ولما تحذف فاتورة تنحذف صورها من السحابة.
 - كلمة المرور يتعامل معها Firebase Authentication مباشرة وتنحفظ مشفّرة، وما نقدر نشوفها.
 - في أندرويد، بيانات التطبيق ما تدخل في النسخ الاحتياطي التلقائي لـ Google ولا تنتقل تلقائيًا للجوال الجديد (حماية لفواتيرك). تنقلها بملف «النسخة الاحتياطية» من داخل التطبيق أو بحسابك.
 
 ## الأذونات
 - **الكاميرا**: لمسح رمز QR وتصوير الفاتورة، وقت ما تطلب أنت فقط.
 - **الصور**: لاختيار صورة فاتورة من المعرض، وقت ما تطلب أنت فقط.
+- **Gmail (اختياري)**: صلاحية قراءة فقط (gmail.readonly) وقت ما تضغط «اربط Gmail». ندوّر في إيميلات نون وأمازون وجرير وإكسترا بس، والإيميلات تنقرا وتنحلل على جوالك وما تنحفظ ولا ترتفع لأي خادم. ولا فاتورة تنحفظ إلا بعد ما تراجعها وتضغط «حفظ»، وبعد البحث نلغي الصلاحية. استخدامنا لبيانات Google يلتزم بسياسة Google API Services User Data Policy بما فيها شروط Limited Use.
 - **التنبيهات**: لتذكيرك قبل انتهاء الضمان ومهلة الاسترجاع. التنبيهات تُجدول على جوالك.
 - **البصمة / Face ID**: لقفل التطبيق. التحقق يتم بالكامل عن طريق نظام الجوال، وما يوصل التطبيق أي بيانات منه.
 
@@ -28,7 +29,7 @@
 
 ## حذف البيانات
 - «حسابي ← حذف كل الفواتير»: يحذف فواتيرك من جوالك ومن حسابك.
-- «حسابي ← حذف الحساب»: يحذف حسابك وكل بياناته من السحابة نهائيًا.
+- «حسابي ← حذف الحساب»: يحذف حسابك وكل بياناته وصوره من السحابة نهائيًا.
 - حذف التطبيق يحذف كل البيانات المحفوظة على الجوال.
 
 ## الأطفال
@@ -46,8 +47,8 @@ Last updated: December 5, 2026
 Damani helps you keep purchase invoices and warranties and reminds you before they expire.
 
 - **Data handled:** invoices and warranty details you enter, repair requests, your name, and your email if you create an account. Photos (invoices, warranty cards) stay on your device only.
-- **Storage:** without an account, everything stays on your device. With an account, a copy of your data (without photos) is stored in Google Firebase (Authentication, Cloud Firestore), encrypted in transit; security rules allow only your account to read or write it. Passwords are handled by Firebase Authentication and are never visible to us. On Android, app data is excluded from Google's automatic backup and device transfer; move it with the in-app backup file or your account.
-- **Permissions:** camera (scan QR / photograph invoices, on request), photos (pick an invoice image, on request), notifications (local warranty reminders), biometrics (app lock, handled entirely by the OS).
+- **Storage:** without an account, everything stays on your device. With an account, a copy of your data and photos is stored in Google Firebase (Authentication, Cloud Firestore, Cloud Storage), encrypted in transit; security rules allow only your account to read or write it. Deleting an invoice also deletes its photos from the cloud; deleting your account deletes all of its data and photos. Passwords are handled by Firebase Authentication and are never visible to us. On Android, app data is excluded from Google's automatic backup and device transfer; move it with the in-app backup file or your account.
+- **Permissions:** camera (scan QR / photograph invoices, on request), photos (pick an invoice image, on request), notifications (local warranty reminders), biometrics (app lock, handled entirely by the OS), Gmail (optional, read-only `gmail.readonly`, only when you tap "Connect Gmail"; only emails from Noon, Amazon, Jarir and eXtra are searched, parsed on your device, never stored or uploaded; nothing is saved until you review and confirm each invoice; access is revoked after each search; use of Google user data complies with the Google API Services User Data Policy, including the Limited Use requirements).
 - **Sharing:** we do not sell or share your data. No ads, no tracking, no analytics.
 - **Deletion:** delete all invoices or your account and all its cloud data from Profile inside the app. Uninstalling removes on-device data.
 - **Children:** not directed to children under 13.

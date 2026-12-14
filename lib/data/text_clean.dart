@@ -4,6 +4,8 @@
 /// ويجمع المسافات المتكررة في مسافة وحدة، ويقص النص على حد أقصى بعدد الحروف.
 library;
 
+import 'package:flutter/services.dart';
+
 /// رموز التحكم (C0 و C1 ما عدا السطر الجديد والتاب) ورموز الاتجاه:
 /// LRM/RLM، و LRE..RLO (U+202A–U+202E)، و LRI..PDI (U+2066–U+2069)، و ALM، و zero-width no-break،
 /// والمسافة الصفرية U+200B و U+2060–2064، ورموز الوسوم المخفية U+E0000–E007F.
@@ -56,4 +58,71 @@ class TextLimits {
   static const description = 300;
   static const label = 40; // الفئة ونوع المشكلة وطريقة الإرسال
   static const email = 254;
+}
+
+// ─────────────────────────────── الأرقام العربية ───────────────────────────────
+
+/// يحوّل الأرقام العربية (٠١٢٣٤٥٦٧٨٩) والفارسية (۰۱۲۳۴۵۶۷۸۹) لأرقام إنجليزية،
+/// والفاصلة العشرية العربية (٫) لنقطة، وفاصل الآلاف (٬) لفاصلة. كل حرف يقابله حرف، فطول النص ما يتغيّر.
+String toLatinDigits(String s) {
+  if (!_easternDigits.hasMatch(s)) return s;
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    if (r >= 0x0660 && r <= 0x0669) {
+      b.writeCharCode(0x30 + r - 0x0660);
+    } else if (r >= 0x06F0 && r <= 0x06F9) {
+      b.writeCharCode(0x30 + r - 0x06F0);
+    } else if (r == 0x066B) {
+      b.write('.');
+    } else if (r == 0x066C) {
+      b.write(',');
+    } else {
+      b.writeCharCode(r);
+    }
+  }
+  return b.toString();
+}
+
+final _easternDigits = RegExp('[\u0660-\u066C\u06F0-\u06F9]');
+
+/// يحوّل الأرقام العربية لإنجليزية وقت الكتابة (في كل الخانات، ما عدا كلمة المرور).
+class LatinDigitsFormatter extends TextInputFormatter {
+  const LatinDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = toLatinDigits(newValue.text);
+    if (text == newValue.text) return newValue;
+    // التحويل حرف بحرف (ما فيه أرقام برا المستوى الأساسي)، فمكان المؤشر يبقى نفسه
+    return newValue.copyWith(text: text);
+  }
+}
+
+/// لخانات الأرقام: نفس التحويل + يسمح بالأرقام والنقطة بس (نقطة وحدة).
+class DecimalDigitsFormatter extends TextInputFormatter {
+  const DecimalDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var text = toLatinDigits(newValue.text).replaceAll(',', '');
+    text = text.replaceAll(RegExp(r'[^0-9.]'), '');
+    final dot = text.indexOf('.');
+    if (dot != -1) text = text.substring(0, dot + 1) + text.substring(dot + 1).replaceAll('.', '');
+    if (text == newValue.text) return newValue;
+    final offset = (newValue.selection.baseOffset - (newValue.text.length - text.length)).clamp(0, text.length);
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
+  }
+}
+
+/// لخانات الأعداد الصحيحة (مثل عدد الأيام): أرقام بس.
+class IntDigitsFormatter extends TextInputFormatter {
+  const IntDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = toLatinDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
+    if (text == newValue.text) return newValue;
+    final offset = (newValue.selection.baseOffset - (newValue.text.length - text.length)).clamp(0, text.length);
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
+  }
 }

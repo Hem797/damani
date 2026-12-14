@@ -49,7 +49,8 @@ class Device {
       if (docs.existsSync()) await docs.delete(recursive: true);
       final tmp = await getTemporaryDirectory();
       for (final f in tmp.listSync().whereType<File>()) {
-        if (f.uri.pathSegments.last.startsWith('damani-backup-')) await f.delete();
+        final n = f.uri.pathSegments.last;
+        if (n.startsWith('damani-backup-') || n.startsWith('damani-sale-')) await f.delete();
       }
     } catch (e) {
       debugPrint('Device.wipeLocalFiles failed: ${e.runtimeType}');

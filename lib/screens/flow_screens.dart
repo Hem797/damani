@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -350,8 +351,11 @@ class _CornersOnly extends CustomPainter {
 // ─────────────────────────────── بيانات الفاتورة ───────────────────────────────
 
 class InvoiceFormScreen extends StatefulWidget {
-  const InvoiceFormScreen({super.key, this.draft});
+  const InvoiceFormScreen({super.key, this.draft, this.returnOnSave = false});
   final InvoiceDraft? draft;
+
+  /// بعد الحفظ يرجع للشاشة اللي قبله (برقم الفاتورة) بدل شاشة «تم» — للاستيراد من الإيميل.
+  final bool returnOnSave;
   @override
   State<InvoiceFormScreen> createState() => _InvoiceFormScreenState();
 }
@@ -359,9 +363,9 @@ class InvoiceFormScreen extends StatefulWidget {
 class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   late final InvoiceDraft _d = widget.draft ?? const InvoiceDraft();
   late final bool _qr = _d.fromQr;
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: cleanText(_d.name, max: TextLimits.name));
   final _serial = TextEditingController();
-  final _invoiceNo = TextEditingController();
+  late final _invoiceNo = TextEditingController(text: cleanText(_d.invoiceNo, max: TextLimits.invoiceNo));
   late final _store = TextEditingController(text: _d.store ?? '');
   late final _total = TextEditingController(text: _d.total == null ? '' : _d.total!.toStringAsFixed(2));
   late DateTime _date = _d.date ?? DateTime.now();
@@ -370,7 +374,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   int _category = 0;
   int _warrantyMonths = 24;
   bool _remind = true;
-  bool _returnAlert = true;
+  /// مدة الاسترجاع بالأيام (0 = بدون). الافتراضي 7 أيام (المعتاد في المتاجر بالسعودية).
+  int _returnDays = 7;
+  static const _returnPresets = [3, 7, 14, 30];
+  static const maxReturnDays = 365;
   final _reminders = {30: true, 7: true, 1: true};
   bool _tried = false;
 
@@ -384,7 +391,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     super.dispose();
   }
 
-  double? get _price => double.tryParse(_total.text.replaceAll(',', '').replaceAll('٫', '.').trim());
+  double? get _price => double.tryParse(toLatinDigits(_total.text).replaceAll(',', '').trim());
   DateTime get _ends => DateTime(_date.year, _date.month + _warrantyMonths, _date.day);
 
   Future<void> _pickDate() async {
@@ -416,6 +423,15 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   bool _saving = false;
 
+  /// رقم يدوي لمدة الاسترجاع (1–365 يوم).
+  Future<void> _pickReturnDays() async {
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (_) => ReturnDaysDialog(initial: _returnDays > 0 && !_returnPresets.contains(_returnDays) ? _returnDays : null, max: maxReturnDays),
+    );
+    if (picked != null && mounted) setState(() => _returnDays = picked);
+  }
+
   Future<void> _save() async {
     if (_saving) return; // ضغطتين ورا بعض ما تسوي فاتورتين
     setState(() => _tried = true);
@@ -435,7 +451,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       purchased: _date,
       warrantyMonths: _warrantyMonths,
       addedAt: DateTime.now(),
-      returnDays: _returnAlert ? 7 : 0,
+      returnDays: _returnDays.clamp(0, maxReturnDays),
       invoiceNo: cleanOptional(_invoiceNo.text, max: TextLimits.invoiceNo),
       vatNo: cleanOptional(_d.vatNo, max: TextLimits.vatNo), // من رمز QR (مصدر خارجي)
       serial: cleanOptional(_serial.text, max: TextLimits.serial),
@@ -450,7 +466,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     store.add(p);
     await Cloud.instance.saveNow();
     if (!mounted) return;
-    nav.pushReplacementNamed(Routes.success, arguments: p.id);
+    if (widget.returnOnSave) {
+      nav.pop(p.id);
+    } else {
+      nav.pushReplacementNamed(Routes.success, arguments: p.id);
+    }
   }
 
   Widget _auto(String label, String value, {bool last = false, bool ltr = false}) => InfoRow(
@@ -463,7 +483,8 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         ]),
       );
 
-  Widget _field(TextEditingController c, String label, IconData icon, {String? hint, bool required = false, TextInputType? keyboard, String? suffix, int maxLength = TextLimits.name}) {
+  Widget _field(TextEditingController c, String label, IconData icon,
+      {String? hint, bool required = false, TextInputType? keyboard, String? suffix, int maxLength = TextLimits.name, TextInputFormatter formatter = const LatinDigitsFormatter()}) {
     final error = required && _tried && c.text.trim().isEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: AppText.captionMedium),
@@ -472,6 +493,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         controller: c,
         keyboardType: keyboard,
         maxLength: maxLength,
+        inputFormatters: [formatter],
         onChanged: (_) => setState(() {}),
         style: AppText.bodyMedium,
         decoration: InputDecoration(
@@ -575,7 +597,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       _field(_store, 'المتجر', Icons.storefront_outlined, hint: 'مثال: عالم التقنية', required: true),
                       const SizedBox(height: 14),
                       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(child: _field(_total, 'المبلغ الإجمالي', Icons.payments_outlined, hint: '0.00', required: true, maxLength: 12, keyboard: const TextInputType.numberWithOptions(decimal: true), suffix: 'ر.س')),
+                        Expanded(child: _field(_total, 'المبلغ الإجمالي', Icons.payments_outlined, hint: '0.00', required: true, maxLength: 12, keyboard: const TextInputType.numberWithOptions(decimal: true), suffix: 'ر.س', formatter: const DecimalDigitsFormatter())),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -696,11 +718,26 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('تنبيه مهلة الاسترجاع', style: AppText.title.copyWith(fontSize: 14)),
-                          Text('7 أيام من تاريخ الشراء', style: AppText.caption),
+                          Text('مدة الاسترجاع (اختياري)', style: AppText.title.copyWith(fontSize: 14)),
+                          Text(
+                            _returnDays == 0 ? 'بدون تنبيه استرجاع' : '${daysWord(_returnDays)} من تاريخ الشراء — ننبهك قبل نهايتها بيومين',
+                            style: AppText.caption,
+                          ),
                         ]),
                       ),
-                      AppToggle(value: _returnAlert, onChanged: (v) => setState(() => _returnAlert = v)),
+                    ]),
+                    const SizedBox(height: 12),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      SelectChip('بدون', height: 32, selected: _returnDays == 0, onTap: () => setState(() => _returnDays = 0)),
+                      for (final d in _returnPresets)
+                        SelectChip(daysWord(d), height: 32, selected: _returnDays == d, icon: _returnDays == d ? Icons.check_rounded : null, onTap: () => setState(() => _returnDays = d)),
+                      SelectChip(
+                        _returnDays != 0 && !_returnPresets.contains(_returnDays) ? daysWord(_returnDays) : 'عدد آخر',
+                        height: 32,
+                        selected: _returnDays != 0 && !_returnPresets.contains(_returnDays),
+                        icon: Icons.edit_outlined,
+                        onTap: _pickReturnDays,
+                      ),
                     ]),
                   ]),
                 ),
@@ -712,6 +749,54 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       ),
     );
   }
+}
+
+/// نافذة «عدد آخر» لمدة الاسترجاع: رقم من 1 لين [max].
+class ReturnDaysDialog extends StatefulWidget {
+  const ReturnDaysDialog({super.key, this.initial, this.max = 365});
+  final int? initial;
+  final int max;
+  @override
+  State<ReturnDaysDialog> createState() => _ReturnDaysDialogState();
+}
+
+class _ReturnDaysDialogState extends State<ReturnDaysDialog> {
+  late final _ctrl = TextEditingController(text: widget.initial?.toString() ?? '');
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    final n = int.tryParse(_ctrl.text.trim());
+    if (n == null || n < 1 || n > widget.max) {
+      setState(() => _error = 'اكتب رقم من 1 إلى ${widget.max}');
+      return;
+    }
+    Navigator.of(context).pop(n);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('مدة الاسترجاع', style: AppText.h3),
+        content: TextField(
+          controller: _ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          maxLength: 3,
+          inputFormatters: const [IntDigitsFormatter()],
+          textDirection: TextDirection.ltr,
+          onSubmitted: (_) => _done(),
+          decoration: InputDecoration(counterText: '', hintText: 'عدد الأيام', suffixText: 'يوم', errorText: _error),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+          TextButton(onPressed: _done, child: const Text('تم')),
+        ],
+      );
 }
 
 // ─────────────────────────────── تم الحفظ ───────────────────────────────
@@ -1069,6 +1154,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
                           controller: _desc,
                           maxLines: 3,
                           maxLength: 300,
+                          inputFormatters: const [LatinDigitsFormatter()],
                           onChanged: (_) => setState(() {}),
                           style: AppText.body,
                           decoration: InputDecoration(border: InputBorder.none, isDense: true, counterText: '', hintText: 'اكتب وصفًا مختصرًا: متى بدأت المشكلة؟ وكيف تظهر؟', hintStyle: AppText.body.copyWith(color: AppColors.textTertiary)),

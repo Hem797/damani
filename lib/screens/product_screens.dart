@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../data/device.dart';
+import '../data/premium.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
@@ -51,7 +52,7 @@ class ProductDetailsScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: Text('الرقم التسلسلي', style: AppText.h3),
-        content: TextField(controller: c, autofocus: true, maxLength: TextLimits.serial, decoration: const InputDecoration(counterText: ''), textDirection: TextDirection.ltr, style: AppText.bodyMedium, onSubmitted: (v) => Navigator.of(ctx).pop(v)),
+        content: TextField(controller: c, autofocus: true, maxLength: TextLimits.serial, inputFormatters: const [LatinDigitsFormatter()], decoration: const InputDecoration(counterText: ''), textDirection: TextDirection.ltr, style: AppText.bodyMedium, onSubmitted: (v) => Navigator.of(ctx).pop(v)),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
           TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: const Text('حفظ')),
@@ -327,6 +328,23 @@ class ProductDetailsScreen extends StatelessWidget {
                     ]),
                   ]),
                 ),
+                if (Premium.canUse(Feature.resalePage)) ...[
+                  const SizedBox(height: 14),
+                  AppCard(
+                    onTap: () => Navigator.of(context).pushNamed(Routes.resale, arguments: p.id),
+                    child: Row(children: [
+                      const ProductTile(icon: Icons.sell_outlined, tone: Tone.gold, size: 40),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('اعرضه للبيع', style: AppText.title),
+                          Text('صورة نظيفة فيها الضمان المتبقي، بدون بياناتك', style: AppText.caption),
+                        ]),
+                      ),
+                      Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
+                    ]),
+                  ),
+                ],
               ],
             ),
           ),

@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// قواعد حماية صور الفواتير في Firebase Storage (القاعدة 6 و10):
+// - كل مستخدم يقرأ ويرفع ويحذف صوره هو بس: users/{uid}/images/{name}، وأي مسار ثاني ممنوع (الافتراضي المنع).
+// - صور بس (jpeg/png/heic/webp)، وحجم أقصى 5 ميقا للصورة (التطبيق يصغّرها قبل الرفع) — ضد تعبئة الحصة والفاتورة.
+// - اسم الملف بنمط ثابت (بدون / ولا ..)، وما ينكتب فوق صورة موجودة (الصورة الجديدة تاخذ اسم جديد).
+// - الهوية من توكن Firebase بدخول الإيميل وكلمة المرور (نفس firestore.rules).
+// - الاختبارات: tests/rules (npm --prefix tests/rules test).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/images/{name} {
+      allow get, delete: if isOwner(uid) && validName(name);
+      allow create: if isOwner(uid)
+        && resource == null
+        && validName(name)
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|heic|heif|webp)');
+      allow update, list: if false;
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+
+  function isOwner(uid) {
+    return request.auth != null
+      && request.auth.uid == uid
+      && request.auth.token.firebase.sign_in_provider == 'password';
+  }
+
+  function validName(name) {
+    return name.matches('^[A-Za-z0-9_-]{1,80}[.][A-Za-z]{3,4}$');
+  }
+}

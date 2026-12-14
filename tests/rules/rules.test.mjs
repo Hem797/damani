@@ -207,3 +207,17 @@ describe('الحقن (مثل SQL injection) وكشف القاعدة', () => {
     await assertFails(getDocs(query(collectionGroup(guest(), 'products'))));
   });
 });
+
+describe('أسماء صور النسخة الاحتياطية', () => {
+  test('اسم ملف صحيح مقبول، ومسار أو رابط أو اسم غريب ينرفض', async () => {
+    const db = alice();
+    await assertSucceeds(setDoc(doc(db, 'users/alice/products/m1'), product({ id: 'm1', invoiceImageRef: '1733990000123.jpg', warrantyImageRef: null })));
+    await assertSucceeds(setDoc(doc(db, 'users/alice/claims/m2'), claim({ id: 'm2', imageRefs: ['a1.png', 'a2.heic'] })));
+    for (const bad of ['../bob/images/1.jpg', 'https://evil.example/x.jpg', '/var/mobile/a.jpg', 'a b.jpg', 'x'.repeat(90) + '.jpg', 12]) {
+      await assertFails(setDoc(doc(db, 'users/alice/products/m3'), product({ id: 'm3', invoiceImageRef: bad })));
+      await assertFails(setDoc(doc(db, 'users/alice/claims/m4'), claim({ id: 'm4', imageRefs: ['ok.jpg', bad] })));
+    }
+    await assertFails(setDoc(doc(db, 'users/alice/claims/m5'), claim({ id: 'm5', imageRefs: Array(11).fill('a.jpg') })));
+  });
+});
+

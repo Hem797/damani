@@ -1,24 +1,14 @@
 // الشاشات تزبط على الجوالات الصغيرة والكبيرة والآيباد، وبخط كبير (إعدادات الجوال):
 // كل شاشة تنفتح على كل مقاس وما يطلع خطأ «overflow» (محتوى طالع برا الشاشة)، والزر الأساسي ظاهر.
-import 'dart:io';
-
 import 'package:damani/data/rate_limit.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/main.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// نحمّل خط التطبيق الحقيقي (بدل خط الاختبار المربّع) عشان القياسات تكون مثل الجوال.
-Future<void> _loadFonts() async {
-  final loader = FontLoader('IBMPlexSansArabic');
-  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('assets/fonts/IBMPlexSansArabic-$w.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
+import 'test_fonts.dart';
+
 
 /// مكان الويدجت اللي سبب المشكلة (ملف:سطر) من تفاصيل الخطأ.
 String _where(FlutterErrorDetails d) {
@@ -52,7 +42,7 @@ const _routes = [
 ];
 
 void main() {
-  setUpAll(_loadFonts);
+  setUpAll(loadAppFonts);
 
   setUp(() async {
     Limits.resetAll();

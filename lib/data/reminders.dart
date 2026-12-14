@@ -76,7 +76,15 @@ class Reminders {
         }
       }
       if (p.returnDays > 0) {
+        // آخر يوم للاسترجاع = يوم الشراء + المدة - 1
         final last = DateTime(p.purchased.year, p.purchased.month, p.purchased.day + p.returnDays - 1, 10);
+        // قبل نهاية المهلة بيومين (لو المهلة أطول من يومين)
+        if (p.returnDays > 2) {
+          final before = DateTime(last.year, last.month, last.day - 2, 10);
+          if (before.isAfter(n)) {
+            out.add((before, 'باقي يومين على مهلة استرجاع ${p.name}', 'آخر يوم ${fmtDate(last)}. إذا ما ناسبك المنتج رجّعه لـ ${p.store} قبلها.', p.id));
+          }
+        }
         if (last.isAfter(n)) out.add((last, 'آخر يوم لاسترجاع ${p.name}', 'إذا ما ناسبك المنتج ترجعه اليوم لـ ${p.store}.', p.id));
       }
     }

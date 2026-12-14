@@ -334,8 +334,11 @@ class AppNotice {
 
 /// بيانات فاتورة قبل الحفظ (من مسح QR أو الإدخال اليدوي).
 class InvoiceDraft {
-  const InvoiceDraft({this.store, this.vatNo, this.date, this.total, this.vat, this.image, this.fromQr = false});
+  const InvoiceDraft({this.store, this.vatNo, this.date, this.total, this.vat, this.image, this.fromQr = false, this.name, this.invoiceNo});
   final String? store, vatNo, image;
+
+  /// من إيميل المتجر (الميزة 5): اسم المنتج ورقم الطلب — المستخدم يراجعها قبل الحفظ.
+  final String? name, invoiceNo;
   final DateTime? date;
   final double? total, vat;
   final bool fromQr;

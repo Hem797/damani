@@ -135,10 +135,31 @@ void main() {
       expect(Reminders.plan([p], now: DateTime(2026, 6, 1)), isEmpty);
     });
 
-    test('آخر يوم للاسترجاع', () {
-      final p = Product(id: 'c', name: 'سماعة', store: 'متجر', category: 'إلكترونيات', price: 1, purchased: DateTime(2026, 6, 1), warrantyMonths: 12, addedAt: DateTime(2026, 6, 1), returnDays: 7, reminders: const []);
-      final plan = Reminders.plan([p], now: DateTime(2026, 6, 2));
-      expect(plan.single.$1, DateTime(2026, 6, 7, 10));
+    Product ret(int days, {DateTime? bought}) => Product(id: 'c', name: 'سماعة', store: 'متجر', category: 'إلكترونيات', price: 1, purchased: bought ?? DateTime(2026, 6, 1), warrantyMonths: 12, addedAt: DateTime(2026, 6, 1), returnDays: days, reminders: const []);
+
+    test('الاسترجاع: تنبيه قبل النهاية بيومين، وتنبيه آخر يوم', () {
+      // شراء 1 يونيو + 7 أيام: آخر يوم 7 يونيو، والتنبيه الأول 5 يونيو
+      final plan = Reminders.plan([ret(7)], now: DateTime(2026, 6, 2));
+      expect(plan.map((e) => e.$1), [DateTime(2026, 6, 5, 10), DateTime(2026, 6, 7, 10)]);
+      expect(plan.first.$2, contains('باقي يومين'));
+      expect(plan.first.$3, contains('متجر'));
+    });
+
+    test('الاسترجاع: أي مدة (14 و30 و365 يوم)', () {
+      expect(Reminders.plan([ret(14)], now: DateTime(2026, 6, 1)).first.$1, DateTime(2026, 6, 12, 10));
+      expect(Reminders.plan([ret(30)], now: DateTime(2026, 6, 1)).first.$1, DateTime(2026, 6, 28, 10));
+      expect(Reminders.plan([ret(365, bought: DateTime(2026, 1, 1))], now: DateTime(2026, 6, 1)).first.$1, DateTime(2026, 12, 29, 10));
+    });
+
+    test('الاسترجاع: مدة يومين أو أقل = تنبيه آخر يوم بس', () {
+      expect(Reminders.plan([ret(2)], now: DateTime(2026, 5, 30)).map((e) => e.$1), [DateTime(2026, 6, 2, 10)]);
+      expect(Reminders.plan([ret(1)], now: DateTime(2026, 5, 30)).map((e) => e.$1), [DateTime(2026, 6, 1, 10)]);
+    });
+
+    test('الاسترجاع: ما يطلع تنبيه فات وقته، ولا تنبيه لو المدة صفر', () {
+      expect(Reminders.plan([ret(7)], now: DateTime(2026, 6, 6)).map((e) => e.$1), [DateTime(2026, 6, 7, 10)]);
+      expect(Reminders.plan([ret(7)], now: DateTime(2026, 6, 8)), isEmpty);
+      expect(Reminders.plan([ret(0)], now: DateTime(2026, 5, 1)), isEmpty);
     });
   });
 
