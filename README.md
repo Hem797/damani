@@ -185,5 +185,5 @@ npm --prefix tests/rules ci && npm --prefix tests/rules test
 ## المراحل القادمة
 
 - [ ] الدخول بحساب Google وApple
-- [ ] رفع صور الفواتير للسحابة (يحتاج Firebase Storage — باقة مدفوعة)
+- [ ] رفع صور الفواتير للسحابة: الكود جاهز على Amazon S3 (aws/)، ينتظر حساب AWS والنشر بـ aws/deploy.sh
 - [ ] المشاركة العائلية

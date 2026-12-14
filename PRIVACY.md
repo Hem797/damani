@@ -12,7 +12,7 @@
 
 ## وين تنحفظ
 - بدون حساب: كل البيانات على جوالك فقط.
-- مع حساب: تنحفظ نسخة من بياناتك وصورك في Google Firebase (Authentication وCloud Firestore وCloud Storage) عشان ترجع لو غيّرت جوالك. الاتصال مشفّر (HTTPS)، وقواعد قاعدة البيانات وتخزين الصور تمنع أي حساب غير حسابك من قراءتها أو تعديلها. ولما تحذف فاتورة تنحذف صورها من السحابة.
+- مع حساب: تنحفظ نسخة من بياناتك في Google Firebase (Authentication وCloud Firestore)، وصورك في Amazon S3 (حاوية خاصة ومشفّرة)، عشان ترجع لو غيّرت جوالك. الاتصال مشفّر (HTTPS)، وقواعد قاعدة البيانات تمنع أي حساب غير حسابك من قراءة بياناتك، والصور ما توصلها إلا بروابط مؤقتة لملفاتك أنت بعد ما نتحقق من دخولك. ولما تحذف فاتورة تنحذف صورها من السحابة.
 - كلمة المرور يتعامل معها Firebase Authentication مباشرة وتنحفظ مشفّرة، وما نقدر نشوفها.
 - في أندرويد، بيانات التطبيق ما تدخل في النسخ الاحتياطي التلقائي لـ Google ولا تنتقل تلقائيًا للجوال الجديد (حماية لفواتيرك). تنقلها بملف «النسخة الاحتياطية» من داخل التطبيق أو بحسابك.
 
@@ -47,7 +47,7 @@ Last updated: December 5, 2026
 Damani helps you keep purchase invoices and warranties and reminds you before they expire.
 
 - **Data handled:** invoices and warranty details you enter, repair requests, your name, and your email if you create an account. Photos (invoices, warranty cards) stay on your device only.
-- **Storage:** without an account, everything stays on your device. With an account, a copy of your data and photos is stored in Google Firebase (Authentication, Cloud Firestore, Cloud Storage), encrypted in transit; security rules allow only your account to read or write it. Deleting an invoice also deletes its photos from the cloud; deleting your account deletes all of its data and photos. Passwords are handled by Firebase Authentication and are never visible to us. On Android, app data is excluded from Google's automatic backup and device transfer; move it with the in-app backup file or your account.
+- **Storage:** without an account, everything stays on your device. With an account, a copy of your data is stored in Google Firebase (Authentication, Cloud Firestore) and your photos in Amazon S3 (a private, encrypted bucket), encrypted in transit; security rules allow only your account to read or write your data, and photos are reachable only through short-lived links to your own files after your sign-in is verified. Deleting an invoice also deletes its photos from the cloud; deleting your account deletes all of its data and photos. Passwords are handled by Firebase Authentication and are never visible to us. On Android, app data is excluded from Google's automatic backup and device transfer; move it with the in-app backup file or your account.
 - **Permissions:** camera (scan QR / photograph invoices, on request), photos (pick an invoice image, on request), notifications (local warranty reminders), biometrics (app lock, handled entirely by the OS), Gmail (optional, read-only `gmail.readonly`, only when you tap "Connect Gmail"; only emails from Noon, Amazon, Jarir and eXtra are searched, parsed on your device, never stored or uploaded; nothing is saved until you review and confirm each invoice; access is revoked after each search; use of Google user data complies with the Google API Services User Data Policy, including the Limited Use requirements).
 - **Sharing:** we do not sell or share your data. No ads, no tracking, no analytics.
 - **Deletion:** delete all invoices or your account and all its cloud data from Profile inside the app. Uninstalling removes on-device data.

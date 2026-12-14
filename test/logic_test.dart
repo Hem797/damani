@@ -195,4 +195,16 @@ void main() {
     expect(AppText.body.color, AppColors.textPrimary);
     AppTheme.build(false);
   });
+
+  group('إشعار التجربة', () {
+    test('يختار أقرب منتج ضمانه ساري، وبدون منتجات رسالة عامة', () {
+      Product p(String id, int monthsAgo, int months) => Product(id: id, name: 'منتج $id', store: 'جرير', category: 'إلكترونيات', price: 100, purchased: DateTime(today.year, today.month - monthsAgo, today.day), warrantyMonths: months, addedAt: today);
+      final (title, body, id) = Reminders.testContent([p('a', 1, 24), p('b', 11, 12), p('old', 30, 12)]);
+      expect(id, 'b');
+      expect(title, contains('منتج b'));
+      expect(body, contains('جرير'));
+      final (t2, _, id2) = Reminders.testContent(const []);
+      expect((t2, id2), ('ضماني', null));
+    });
+  });
 }

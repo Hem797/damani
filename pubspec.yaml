@@ -17,8 +17,6 @@ dependencies:
   firebase_auth: 7.1.0
   # تشغيل Firebase (lib/data/cloud.dart)
   firebase_core: 5.2.0
-  # نسخة صور الفواتير في حساب المستخدم (lib/data/image_backup.dart)
-  firebase_storage: 14.1.0
   flutter:
     sdk: flutter
   # تنبيهات قبل انتهاء الضمان (lib/data/reminders.dart)

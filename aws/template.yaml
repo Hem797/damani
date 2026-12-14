@@ -1,0 +1,224 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  ضماني — نسخة صور الفواتير على S3. حاوية خاصة + دالة Lambda تتحقق من دخول Firebase وتعطي روابط مؤقتة.
+  النشر: aws/deploy.sh (الكود الحقيقي للدالة ينرفع بعد ما ينبني القالب).
+
+Parameters:
+  FirebaseProjectId:
+    Type: String
+    Default: damani-qu
+    AllowedPattern: '^[a-z0-9-]{4,30}$'
+  AlertEmail:
+    Type: String
+    Description: إيميل يوصله تنبيه لو صار أخطاء أو ضغط على الدالة (القاعدة 19)
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  MaxConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 50
+    Description: سقف الطلبات المتزامنة (سقف للصرف — القاعدة 16)
+
+Resources:
+  # ─── الحاوية: خاصة بالكامل، مشفّرة، و HTTPS بس ───
+  ImagesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'damani-images-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  ImagesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ImagesBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ImagesBucket.Arn
+              - !Sub '${ImagesBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          - Sid: DenyOldTls
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ImagesBucket.Arn
+              - !Sub '${ImagesBucket.Arn}/*'
+            Condition:
+              NumericLessThan:
+                s3:TlsVersion: '1.2'
+
+  # ─── صلاحية الدالة: أقل شي ممكن (رفع/قراءة/حذف داخل users/ بس، بدون سرد) ───
+  PresignRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: images-objects
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub '${ImagesBucket.Arn}/users/*'
+        - PolicyName: logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt PresignLogs.Arn
+
+  PresignLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/damani-images-presign
+      RetentionInDays: 30
+
+  PresignFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: PresignLogs
+    Properties:
+      FunctionName: damani-images-presign
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: !Ref MaxConcurrency
+      Role: !GetAtt PresignRole.Arn
+      Environment:
+        Variables:
+          BUCKET: !Ref ImagesBucket
+          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+      Code:
+        # مكان مؤقت — deploy.sh يرفع aws/lambda/index.mjs بعد إنشاء القالب
+        ZipFile: |
+          exports.handler = async () => ({ statusCode: 503, body: '{"error":"not_deployed"}' });
+
+  PresignUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref PresignFunction
+      AuthType: NONE # الدخول نتحقق منه داخل الدالة (توكن Firebase)
+
+  PresignUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref PresignFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+
+  # ─── تنبيهات (القاعدة 19) ───
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: damani-images-alerts
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  ErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: أخطاء في دالة صور ضماني
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref PresignFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  ThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: الدالة وصلت سقف الطلبات (ضغط غير طبيعي)
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref PresignFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  RejectedLoginsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref PresignLogs
+      FilterPattern: '{ $.msg = "auth_rejected" }'
+      MetricTransformations:
+        - MetricNamespace: Damani
+          MetricName: RejectedTokens
+          MetricValue: '1'
+          DefaultValue: 0
+
+  RejectedLoginsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: محاولات كثيرة بتوكن غير صالح (محاولات دخول غريبة)
+      Namespace: Damani
+      MetricName: RejectedTokens
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 50
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+Outputs:
+  FunctionUrl:
+    Description: حطه في lib/data/image_backup.dart (S3Config.endpoint)
+    Value: !GetAtt PresignUrl.FunctionUrl
+  BucketName:
+    Value: !Ref ImagesBucket

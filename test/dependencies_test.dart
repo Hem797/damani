@@ -9,7 +9,6 @@ const reasons = {
   'file_picker': 'استرجاع النسخة الاحتياطية',
   'firebase_auth': 'الحساب',
   'firebase_core': 'تشغيل Firebase',
-  'firebase_storage': 'نسخة صور الفواتير',
       'google_sign_in': 'استيراد الفواتير من Gmail',
   'flutter_local_notifications': 'تنبيهات الضمان',
   'flutter_timezone': 'المنطقة الزمنية للتنبيهات',

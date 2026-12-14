@@ -99,10 +99,49 @@ class Reminders {
     _debounce = Timer(const Duration(milliseconds: 800), () => _schedule(products));
   }
 
+  /// رقم ثابت لإشعار التجربة (بعيد عن أرقام التنبيهات الحقيقية).
+  static const testId = 99999;
+
+  /// محتوى إشعار التجربة: نفس شكل تنبيه حقيقي لأقرب منتج ضمانه بيخلص.
+  static (String, String, String?) testContent(List<Product> products) {
+    final active = products.where((p) => p.daysLeft >= 0).toList()..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+    if (active.isEmpty) return ('ضماني', 'هذا مثال على تنبيه الضمان: ننبهك قبل ما يخلص ضمان منتجاتك.', null);
+    final p = active.first;
+    return ('ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}', 'إذا فيه أي مشكلة اطلب الصيانة من ${p.store} قبل ${fmtDate(p.ends)}.', p.id);
+  }
+
+  /// يرسل إشعار تجربة بعد [delay] — عشان تشوف شكله برا التطبيق (اقفل الجوال أو اطلع للرئيسية).
+  static Future<bool> sendTest(List<Product> products, {Duration delay = const Duration(seconds: 10)}) async {
+    if (!supported || !_ready) return false;
+    await requestPermission();
+    final (title, body, productId) = testContent(products);
+    try {
+      await _plugin.zonedSchedule(
+        id: testId,
+        scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails('warranty', 'تذكير الضمان', channelDescription: 'تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+          iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentSound: true),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        title: title,
+        body: body,
+        payload: productId,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Reminders.sendTest failed: ${e.runtimeType}');
+      return false;
+    }
+  }
+
   static Future<void> _schedule(List<Product> products) async {
     if (!_ready) return;
     try {
-      await _plugin.cancelAll();
+      // نلغي التنبيهات القديمة (وإشعار التجربة يبقى لو كان ينتظر)
+      for (final r in await _plugin.pendingNotificationRequests()) {
+        if (r.id != testId) await _plugin.cancel(id: r.id);
+      }
       // private: على شاشة القفل ما يبان اسم المنتج والمتجر (يبان بعد فتح الجوال)
       const details = NotificationDetails(
         android: AndroidNotificationDetails('warranty', 'تذكير الضمان', channelDescription: 'تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),

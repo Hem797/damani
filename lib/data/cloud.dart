@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -80,7 +79,7 @@ class Cloud extends ChangeNotifier {
   bool imagesUnavailable = false;
   String? imagesError;
 
-  /// نسخة الصور شغّالة؟ (Firebase Storage مربوط + الميزة متاحة للمستخدم)
+  /// نسخة الصور شغّالة؟ (سيرفر صور S3 مربوط + الميزة متاحة للمستخدم)
   bool get imagesEnabled => _images != null && Premium.canUse(Feature.cloudBackup);
 
   /// كم صورة محفوظة في حسابك.
@@ -98,7 +97,7 @@ class Cloud extends ChangeNotifier {
       await Firebase.initializeApp(options: options);
       // بدون نسخة Firestore على قرص الجوال: التطبيق عنده نسخته (store)، وكذا ما يبقى شي بعد الخروج.
       FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
-      attach(FirebaseAuth.instance, FirebaseFirestore.instance, images: ImageFiles.cloudEnabled ? FirebaseImageStorage(FirebaseStorage.instance) : null);
+      attach(FirebaseAuth.instance, FirebaseFirestore.instance, images: ImageFiles.cloudEnabled ? S3ImageStorage(endpoint: Uri.parse(S3Config.endpoint), idToken: () async => FirebaseAuth.instance.currentUser?.getIdToken()) : null);
     } catch (e) {
       debugPrint('Cloud.init failed: ${e.runtimeType}');
     }
@@ -645,9 +644,9 @@ class Cloud extends ChangeNotifier {
       imagesError = null;
       _imageFailures = 0;
     } catch (e) {
-      imagesError = e is FirebaseException ? e.code : '${e.runtimeType}';
-      // الخدمة مو مفعّلة في Firebase أو القواعد ما انرفعت: نحاول بعدين بس بهدوء
-      imagesUnavailable = e is FirebaseException && const {'bucket-not-found', 'project-not-found', 'object-not-found', 'unauthorized', 'unauthenticated'}.contains(e.code);
+      imagesError = e is ImageStorageException ? e.code : '${e.runtimeType}';
+      // سيرفر الصور مو جاهز (أو الدخول انرفض): نحاول بعدين بس بهدوء
+      imagesUnavailable = e is ImageStorageException && e.unavailable;
       debugPrint('Cloud.syncImages failed: $imagesError');
       _scheduleImageRetry(slow: imagesUnavailable || e is RateLimited);
     } finally {
@@ -704,7 +703,7 @@ class Cloud extends ChangeNotifier {
       }
       await _saveImageState();
     } catch (e) {
-      imagesError = e is FirebaseException ? e.code : '${e.runtimeType}';
+      imagesError = e is ImageStorageException ? e.code : '${e.runtimeType}';
       debugPrint('Cloud.restoreImages failed: $imagesError');
       _imageRetry?.cancel();
       _imageRetry = Timer(retryDelays[1], () => unawaited(_restoreImages()));

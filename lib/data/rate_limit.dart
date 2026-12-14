@@ -53,14 +53,17 @@ class Limits {
   static final manualSync = RateLimiter(max: 3, window: const Duration(minutes: 1));
   static final claims = RateLimiter(max: 5, window: const Duration(minutes: 10));
 
-  /// سقف رفع الصور في اليوم (القاعدة 16: حد للصرف على Firebase Storage).
+  /// سقف رفع الصور في اليوم (القاعدة 16: حد للصرف على S3).
   static final imageUploads = RateLimiter(max: 300, window: const Duration(days: 1));
 
   /// البحث في الإيميل (Gmail أو نص ملصوق).
   static final emailImport = RateLimiter(max: 5, window: const Duration(minutes: 10));
 
+  /// زر «جرّب التنبيه».
+  static final testNotice = RateLimiter(max: 3, window: const Duration(minutes: 1));
+
   static void resetAll() {
-    for (final l in [signIn, signUp, resetPassword, manualSync, claims, imageUploads, emailImport]) {
+    for (final l in [signIn, signUp, resetPassword, manualSync, claims, imageUploads, emailImport, testNotice]) {
       l.reset();
     }
   }

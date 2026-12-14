@@ -1,4 +1,4 @@
-// الميزة 2: نسخة صور الفواتير في حساب المستخدم (Firebase Storage) واسترجاعها على جوال جديد.
+// الميزة 2: نسخة صور الفواتير في حساب المستخدم (Amazon S3) واسترجاعها على جوال جديد.
 import 'dart:io';
 
 import 'package:damani/data/cloud.dart';
@@ -7,11 +7,10 @@ import 'package:damani/data/rate_limit.dart';
 import 'package:damani/data/store.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// تخزين وهمي في الذاكرة (بدل Firebase Storage).
+/// تخزين وهمي في الذاكرة (بدل S3).
 class FakeImageStorage implements ImageStorage {
   final files = <String, List<int>>{};
   final uploads = <String>[];
@@ -31,7 +30,7 @@ class FakeImageStorage implements ImageStorage {
   Future<void> download(String path, File to) async {
     if (failWith != null) throw failWith!;
     final b = files[path];
-    if (b == null) throw FirebaseException(plugin: 'firebase_storage', code: 'object-not-found');
+    if (b == null) throw const ImageStorageException('object-not-found');
     to.writeAsBytesSync(b);
   }
 
@@ -127,7 +126,7 @@ void main() {
   });
 
   test('قبل ما تنزل الصور، المزامنة ما تمسح أسماءها من السحابة', () async {
-    storage.failWith = FirebaseException(plugin: 'firebase_storage', code: 'retry-limit-exceeded'); // النت مقطوع للصور
+    storage.failWith = const ImageStorageException('network'); // النت مقطوع للصور
     await db.doc('users/u1/products/r1').set({..._p('r1').toJson(), 'invoiceImageRef': '1733990000123.jpg'}..remove('invoiceImage'));
     await Cloud.instance.signIn('ali@example.com', 'secret123');
     store.update(store.byId('r1')!.copyWith(name: 'اسم جديد'));
@@ -157,7 +156,7 @@ void main() {
   });
 
   test('خدمة الصور مو مفعّلة: البيانات تتزامن عادي والصور تبقى على الجوال', () async {
-    storage.failWith = FirebaseException(plugin: 'firebase_storage', code: 'object-not-found');
+    storage.failWith = const ImageStorageException('not-deployed');
     await Cloud.instance.signIn('ali@example.com', 'secret123');
     store.add(_p('n1', invoice: image('1733990000123.jpg').path));
     expect(await Cloud.instance.saveNow(), SaveResult.synced);

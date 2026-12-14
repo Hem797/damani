@@ -26,7 +26,7 @@ env:
 
 jobs:
   rules:
-    name: Firestore rules tests
+    name: Firestore rules + S3 server tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,6 +43,8 @@ jobs:
       - run: npm install -g --ignore-scripts "firebase-tools@$FIREBASE_TOOLS_VERSION"
       - run: npm --prefix tests/rules ci --ignore-scripts
       - run: npm --prefix tests/rules test
+      # سيرفر صور S3 (aws/lambda): التحقق من توكن Firebase والروابط المؤقتة
+      - run: node --test aws/lambda/index.test.mjs
 
   android:
     runs-on: ubuntu-latest

@@ -1167,6 +1167,18 @@ class ProfileTab extends StatelessWidget {
                 Reminders.requestPermission();
                 Navigator.of(context).pushNamed(Routes.notifications);
               }),
+              if (Reminders.supported)
+                _tile(Icons.notifications_active_outlined, 'جرّب التنبيه', tone: Tone.gold, sub: 'يوصلك إشعار بعد 10 ثواني — اطلع من التطبيق أو اقفل الجوال', onTap: () async {
+                  try {
+                    Limits.testNotice.hit();
+                  } on RateLimited catch (e) {
+                    Device.toast(context, e.message, icon: Icons.timer_outlined);
+                    return;
+                  }
+                  final ok = await Reminders.sendTest(store.products);
+                  if (!context.mounted) return;
+                  Device.toast(context, ok ? 'بيوصلك الإشعار بعد 10 ثواني' : 'فعّل الإشعارات لضماني من الإعدادات', icon: ok ? Icons.notifications_active_outlined : Icons.error_outline_rounded);
+                }),
               _tile(Icons.dark_mode_outlined, 'المظهر', tone: Tone.indigo, value: _themeLabels[store.themeMode], onTap: () => _pickTheme(context)),
               _tile(Icons.language_rounded, 'اللغة', tone: Tone.sky, value: 'العربية', last: true),
             ]),
