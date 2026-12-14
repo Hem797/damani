@@ -46,6 +46,7 @@ class Cloud extends ChangeNotifier {
   /// آخر نسخة وصلت للسحابة (رقم العنصر ← محتواه) عشان نرفع اللي تغيّر بس.
   Map<String, String> _sentProducts = {};
   Map<String, String> _sentClaims = {};
+  Map<String, String> _sentExpenses = {};
   String? _sentName;
 
   bool syncing = false;
@@ -177,6 +178,7 @@ class Cloud extends ChangeNotifier {
     await _auth?.signOut();
     _sentProducts = {};
     _sentClaims = {};
+    _sentExpenses = {};
     _sentName = null;
     lastSync = null;
     notifyListeners();
@@ -189,7 +191,7 @@ class Cloud extends ChangeNotifier {
     await u.reauthenticateWithCredential(EmailAuthProvider.credential(email: u.email ?? '', password: password));
     final doc = _db!.collection('users').doc(u.uid);
     final images = <String>{..._uploaded, ..._refs.values, for (final l in _claimRefs.values) ...l};
-    for (final name in const ['products', 'claims']) {
+    for (final name in const ['products', 'claims', 'expenses']) {
       final snap = await doc.collection(name).get();
       for (final d in snap.docs) {
         images.addAll(_refsIn(d.data()));
@@ -211,6 +213,7 @@ class Cloud extends ChangeNotifier {
     await _auth?.signOut();
     _sentProducts = {};
     _sentClaims = {};
+    _sentExpenses = {};
     _sentName = null;
     notifyListeners();
   }
@@ -228,6 +231,8 @@ class Cloud extends ChangeNotifier {
       await store.wipeDevice();
       _sentProducts = {};
       _sentClaims = {};
+      _sentExpenses = {};
+    _sentExpenses = {};
       _sentName = null;
       _clearImageState();
     }
@@ -248,23 +253,28 @@ class Cloud extends ChangeNotifier {
       // التوكن (JWT) عمره ساعة ويتجدد لحاله؛ هنا نتأكد من السيرفر إن الحساب ما انحذف أو انوقف.
       if (!await _sessionValid()) return;
       await _loadImageState();
-      final results = await Future.wait([_me.get(), _me.collection('products').get(), _me.collection('claims').get()]);
+      final results = await Future.wait([_me.get(), _me.collection('products').get(), _me.collection('claims').get(), _me.collection('expenses').get()]);
       final profile = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data();
       // اللي يجي من السحابة ما نثق فيه كمسارات ملفات: الحقول هذي تنشال لو موجودة
       final remoteP = {for (final d in (results[1] as QuerySnapshot<Map<String, dynamic>>).docs) if (validId(d.id)) d.id: _cleanRefs(toCloud(d.data()))};
       final remoteC = {for (final d in (results[2] as QuerySnapshot<Map<String, dynamic>>).docs) if (validId(d.id)) d.id: _cleanRefs(toCloud(d.data()))};
+      final remoteE = {
+        for (final d in (results[3] as QuerySnapshot<Map<String, dynamic>>).docs)
+          if (validId(d.id) && _expenseOk(d.data())) d.id: toCloud(d.data()),
+      };
 
       final remoteName = profile?['name'];
       if (remoteName is String && remoteName.isNotEmpty) store.setName(remoteName);
 
       if (store.isDemo) {
         // البيانات التجريبية ما ترتفع للسحابة: إذا الحساب فيه بيانات نعرضها بدالها
-        if (remoteP.isNotEmpty || remoteC.isNotEmpty) {
+        if (remoteP.isNotEmpty || remoteC.isNotEmpty || remoteE.isNotEmpty) {
           _rememberRemoteImages(remoteP, remoteC, const {}, const {});
-          store.replaceAll(remoteP.values, remoteC.values);
+          store.replaceAll(remoteP.values, remoteC.values, remoteE.values);
         }
         _sentProducts = _snapshot(store.backupData()['products'] as List);
         _sentClaims = _snapshot(store.backupData()['claims'] as List);
+        _sentExpenses = _snapshot(store.backupData()['expenses'] as List);
         _sentName = store.userName;
       } else {
         // دمج: اللي في السحابة يغلب عند التشابه، واللي على الجوال بس يرتفع.
@@ -272,6 +282,7 @@ class Cloud extends ChangeNotifier {
         final local = store.backupData();
         final localP = {for (final j in local['products'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
         final localC = {for (final j in local['claims'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
+        final localE = {for (final j in local['expenses'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
         Map<String, dynamic> withPaths(Map<String, dynamic> remote, Map<String, dynamic>? mine, List<String> keys) =>
             {...remote, for (final k in keys) k: mine?[k]};
         final mergedP = {
@@ -284,9 +295,10 @@ class Cloud extends ChangeNotifier {
         };
         _sentProducts = {for (final e in remoteP.entries) e.key: _enc(e.value)};
         _sentClaims = {for (final e in remoteC.entries) e.key: _enc(e.value)};
+        _sentExpenses = {for (final e in remoteE.entries) e.key: _enc(e.value)};
         _sentName = remoteName is String ? remoteName : null;
         _rememberRemoteImages(remoteP, remoteC, localP, localC);
-        store.replaceAll(mergedP.values, mergedC.values);
+        store.replaceAll(mergedP.values, mergedC.values, {...localE, ...remoteE}.values);
         await _pushOnce();
       }
       lastSync = DateTime.now();
@@ -339,6 +351,7 @@ class Cloud extends ChangeNotifier {
     final data = store.backupData();
     return !mapEquals(_snapshot(data['products'] as List), _sentProducts) ||
         !mapEquals(_snapshot(data['claims'] as List), _sentClaims) ||
+        !mapEquals(_snapshot(data['expenses'] as List), _sentExpenses) ||
         (_sentName != store.userName);
   }
 
@@ -378,6 +391,7 @@ class Cloud extends ChangeNotifier {
     final data = store.backupData();
     final nowP = _snapshot(data['products'] as List);
     final nowC = _snapshot(data['claims'] as List);
+    final nowE = _snapshot(data['expenses'] as List);
     final ops = <void Function(WriteBatch)>[];
     void diff(String col, Map<String, String> sent, Map<String, String> now) {
       for (final e in now.entries) {
@@ -391,6 +405,7 @@ class Cloud extends ChangeNotifier {
 
     diff('products', _sentProducts, nowP);
     diff('claims', _sentClaims, nowC);
+    diff('expenses', _sentExpenses, nowE);
     if (_sentName != store.userName) {
       final name = store.userName;
       ops.add((b) => b.set(_me, {'name': name, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true)));
@@ -403,6 +418,7 @@ class Cloud extends ChangeNotifier {
       await _commit(ops).timeout(serverTimeout);
       _sentProducts = nowP;
       _sentClaims = nowC;
+      _sentExpenses = nowE;
       _sentName = store.userName;
       lastSync = DateTime.now();
       lastError = null;
@@ -544,6 +560,7 @@ class Cloud extends ChangeNotifier {
 
   /// يضيف أسماء الصور (اللي في السحابة) لنسخة المستند.
   Map<String, dynamic> _withImageRefs(Map<String, dynamic> local, Map<String, dynamic> cloud) {
+    if (local.containsKey('amount')) return cloud; // المصاريف ما لها صور
     final id = local['id'] as String;
     if (local.containsKey('price')) {
       for (final (kind, refKey, pathKey) in const [('invoice', 'invoiceImageRef', 'invoiceImage'), ('warranty', 'warrantyImageRef', 'warrantyImage')]) {
@@ -742,7 +759,18 @@ class Cloud extends ChangeNotifier {
   static bool _validNumbers(Map j) {
     bool ok(Object? v, {bool nullable = false}) => v == null ? nullable : v is num && v.isFinite && v >= 0 && v <= 100000000;
     if (j.containsKey('price')) return ok(j['price']) && ok(j['vat'], nullable: true) && ((j['vat'] as num?) ?? 0) <= (j['price'] as num);
+    if (j.containsKey('amount')) return ok(j['amount']) && (j['amount'] as num) > 0 && (j['amount'] as num) <= Expense.maxAmount;
     return true;
+  }
+
+  /// مصروف من السحابة سليم؟ (ما نثق باللي يجي من برا)
+  static bool _expenseOk(Map<String, dynamic> d) {
+    try {
+      final e = Expense.fromJson(d);
+      return e.amount > 0 && e.amount <= Expense.maxAmount && e.merchant.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// نسخة السحابة من الفاتورة/الطلب: بدون مسارات الصور (الصور على الجوال بس — القاعدة 13).

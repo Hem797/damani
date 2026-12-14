@@ -10,6 +10,7 @@ import 'screens/auth_screens.dart';
 import 'screens/flow_screens.dart';
 import 'screens/main_shell.dart';
 import 'screens/email_import_screen.dart';
+import 'screens/expenses_screen.dart';
 import 'screens/resale_screen.dart';
 import 'screens/product_screens.dart';
 import 'screens/splash_onboarding.dart';
@@ -85,6 +86,7 @@ class Routes {
   static const notifications = '/notifications';
   static const resale = '/resale';
   static const emailImport = '/email-import';
+  static const expenses = '/expenses';
 }
 
 class DamaniApp extends StatefulWidget {
@@ -122,7 +124,11 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
   /// رجع للتطبيق: نرفع أي تعديل ما ارتفع (لو النت انقطع وهو برا).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) Cloud.instance.onResume();
+    if (state == AppLifecycleState.resumed) {
+      Cloud.instance.onResume();
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) checkBankInbox(ctx);
+    }
   }
 
   /// إذا تغير الوضع (فاتح/داكن) نعيد رسم كل الشاشات المفتوحة بالألوان الجديدة.
@@ -195,6 +201,8 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
         page = TrackingScreen(claimId: s.arguments is String ? s.arguments as String : (store.claims.isEmpty ? '' : store.claims.last.id));
       case Routes.notifications:
         page = const NotificationsScreen();
+      case Routes.expenses:
+        page = const ExpensesScreen();
       case Routes.emailImport:
         page = const EmailImportScreen();
       case Routes.resale:

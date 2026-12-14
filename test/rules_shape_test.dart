@@ -26,4 +26,12 @@ void main() {
     final c = Claim(id: '1', productId: '1', issue: 'a', description: '', via: 'b', createdAt: DateTime(2026));
     expect({...Cloud.toCloud(c.toJson()).keys, 'updatedAt', 'imageRefs'}, allowed(rules, 'validClaim'));
   });
+
+  test('حقول المصروف = المسموح في validExpense، والتصنيفات نفسها', () {
+    final e = Expense(id: 'e1', amount: 10, merchant: 'X', category: 'بقالة', date: DateTime(2026));
+    expect({...Cloud.toCloud(e.toJson()).keys, 'updatedAt'}, allowed(rules, 'validExpense'));
+    for (final c in ExpenseCategory.all) {
+      expect(rules, contains("'$c'"), reason: c);
+    }
+  });
 }

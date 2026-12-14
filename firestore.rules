@@ -28,6 +28,12 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && validClaim(request.resource.data, docId) && writeRate();
       }
+
+      // المصاريف من رسائل البنك: المبلغ والمحل والتاريخ والتصنيف بس (بدون رقم بطاقة ولا رصيد ولا نص الرسالة)
+      match /expenses/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validExpense(request.resource.data, docId) && writeRate();
+      }
     }
 
     // صاحب البيانات: توكن صالح (Firebase يتحقق من توقيعه وصلاحيته)، بدخول الإيميل وكلمة المرور، ونفس الرقم
@@ -92,6 +98,17 @@ service cloud.firestore {
         // اسم الصورة في Storage (users/{uid}/images/{اسم}) — اسم بس، مو مسار ولا رابط
         && optImageRef(d, 'invoiceImageRef')
         && optImageRef(d, 'warrantyImageRef');
+    }
+
+    function validExpense(d, docId) {
+      return d.keys().hasOnly(['id', 'amount', 'merchant', 'category', 'date', 'source', 'updatedAt'])
+        && d.keys().hasAll(['id', 'amount', 'merchant', 'category', 'date', 'updatedAt'])
+        && validId(d, docId)
+        && d.amount is number && d.amount > 0 && d.amount <= 1000000
+        && str(d, 'merchant', 60) && d.merchant.size() > 0
+        && d.category in ['بقالة', 'مطاعم وقهوة', 'وقود وسيارة', 'تسوق', 'صحة', 'فواتير واشتراكات', 'سفر ومواصلات', 'ترفيه', 'أخرى']
+        && str(d, 'date', 40)
+        && (!('source' in d) || d.source in ['sms', 'manual']);
     }
 
     function validClaim(d, docId) {

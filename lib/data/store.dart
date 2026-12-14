@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_theme.dart';
+import 'bank_sms.dart';
 import 'demo_data.dart';
 import 'models.dart';
 import 'device.dart';
@@ -11,6 +12,7 @@ import 'text_clean.dart';
 
 export 'demo_data.dart';
 export 'models.dart';
+export 'bank_sms.dart' show Expense, ExpenseCategory;
 
 /// سطر في تقرير المصاريف: الاسم، المجموع، عدد الفواتير، ونسبته من الإجمالي (0..1).
 typedef SpendRow = ({String name, double total, int count, double share});
@@ -45,6 +47,10 @@ class AppStore extends ChangeNotifier {
   List<Product> get products => List.unmodifiable(_products);
   List<Claim> get claims => List.unmodifiable(_claims);
 
+  /// المصاريف اليومية (من رسائل البنك أو يدوي) — الأحدث أول.
+  List<Expense> get expenses => [..._expenses]..sort((a, b) => b.date.compareTo(a.date));
+  List<Expense> _expenses = [];
+
   // ─────────────────────────────── الحفظ والتحميل ───────────────────────────────
 
   Future<void> load() async {
@@ -64,6 +70,7 @@ class AppStore extends ChangeNotifier {
       _products = [for (final j in jsonDecode(raw) as List) Product.fromJson(j as Map<String, dynamic>)];
     }
     _claims = [for (final j in jsonDecode(p.getString('claims') ?? '[]') as List) Claim.fromJson(j as Map<String, dynamic>)];
+    _expenses = [for (final j in jsonDecode(p.getString('expenses') ?? '[]') as List) Expense.fromJson(j as Map<String, dynamic>)];
     _read = (p.getStringList('read') ?? const []).toSet();
     userName = p.getString('userName') ?? '';
     email = p.getString('email') ?? '';
@@ -77,6 +84,7 @@ class AppStore extends ChangeNotifier {
 
   void _saveProducts() => _prefs?.setString('products', jsonEncode([for (final x in _products) x.toJson()]));
   void _saveClaims() => _prefs?.setString('claims', jsonEncode([for (final x in _claims) x.toJson()]));
+  void _saveExpenses() => _prefs?.setString('expenses', jsonEncode([for (final x in _expenses) x.toJson()]));
   void _saveUser() {
     final p = _prefs;
     if (p == null) return;
@@ -221,18 +229,22 @@ class AppStore extends ChangeNotifier {
     _setDemo(false);
     _products = [];
     _claims = [];
+    _expenses = [];
     _saveProducts();
     _saveClaims();
+    _saveExpenses();
     notifyListeners();
   }
 
   /// يستبدل كل البيانات (من السحابة).
-  void replaceAll(Iterable<Map<String, dynamic>> products, Iterable<Map<String, dynamic>> claims) {
+  void replaceAll(Iterable<Map<String, dynamic>> products, Iterable<Map<String, dynamic>> claims, [Iterable<Map<String, dynamic>>? expenses]) {
     _products = [for (final j in products) Product.fromJson(j)];
     _claims = [for (final j in claims) Claim.fromJson(j)];
+    if (expenses != null) _expenses = [for (final j in expenses) Expense.fromJson(j)];
     _setDemo(false);
     _saveProducts();
     _saveClaims();
+    _saveExpenses();
     notifyListeners();
   }
 
@@ -241,6 +253,7 @@ class AppStore extends ChangeNotifier {
         'user': {'name': userName},
         'products': [for (final x in _products) x.toJson()],
         'claims': [for (final x in _claims) x.toJson()],
+        'expenses': [for (final x in _expenses) x.toJson()],
       };
 
   /// مسارات كل الصور المرفقة (فواتير، بطاقات ضمان، صور الأعطال).
@@ -261,12 +274,17 @@ class AppStore extends ChangeNotifier {
     ];
     _products = products;
     _claims = claims;
+    _expenses = [
+      for (final e in (j['expenses'] as List? ?? const []))
+        if (e is Map) Expense.fromJson(e.cast<String, dynamic>()),
+    ];
     _setDemo(false);
     final name = (j['user'] as Map?)?['name'];
     final cleanName = name is String ? cleanText(name, max: TextLimits.name) : '';
     if (cleanName.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) userName = cleanName;
     _saveProducts();
     _saveClaims();
+    _saveExpenses();
     _saveUser();
     notifyListeners();
     return products.length;
@@ -395,6 +413,75 @@ class AppStore extends ChangeNotifier {
     _claims[i] = _claims[i].withStage(_claims[i].stage + 1);
     _saveClaims();
     notifyListeners();
+  }
+
+  // ─────────────────────────────── المصاريف (رسائل البنك) ───────────────────────────────
+
+  Iterable<Expense> expensesIn(int y, [int? m]) => _expenses.where((e) => e.date.year == y && (m == null || e.date.month == m));
+
+  void addExpense(Expense e) {
+    _setDemo(false);
+    _expenses.add(e);
+    _saveExpenses();
+    notifyListeners();
+  }
+
+  void updateExpense(Expense e) {
+    final i = _expenses.indexWhere((x) => x.id == e.id);
+    if (i < 0) return;
+    _expenses[i] = e;
+    _saveExpenses();
+    notifyListeners();
+  }
+
+  void removeExpense(String id) {
+    _expenses.removeWhere((x) => x.id == id);
+    _saveExpenses();
+    notifyListeners();
+  }
+
+  /// يسجّل رسالة بنك كمصروف (بعد ما تنقرا وتتصنف). يرجّع المصروف، أو سبب التجاهل.
+  /// نفس العملية مرتين (نفس المبلغ والمحل والدقيقة) ما تتكرر.
+  (Expense?, SmsSkip?) addFromSms(String text, {DateTime? received}) {
+    final (r, skip) = BankSms.parse(text, received: received);
+    if (r == null) return (null, skip);
+    final dup = _expenses.any((e) => e.amount == r.amount && e.merchant == r.merchant && e.date.difference(r.date).inMinutes.abs() < 2);
+    if (dup) return (null, SmsSkip.duplicate);
+    final e = Expense(id: newId(), amount: r.amount, merchant: r.merchant, category: ExpenseCategorizer.categorize(r.merchant, history: _expenses), date: r.date);
+    addExpense(e);
+    return (e, null);
+  }
+
+  /// آخر استيراد من صندوق رسائل البنك (للشاشة): كم انسجل وكم تجاهلنا.
+  (int, int)? lastInbox;
+
+  /// يقرا رسائل البنك اللي وصلت من «الاختصارات» أو المشاركة وهو مقفل، ويسجّلها، ويمسحها.
+  Future<(int, int)> processBankInbox() async {
+    final p = _prefs;
+    if (p == null) return (0, 0);
+    await p.reload(); // الرسائل تنكتب من خارج Flutter (Swift / Kotlin)
+    final raw = p.getString(BankInbox.key);
+    final msgs = BankInbox.decode(raw);
+    if (msgs.isEmpty) {
+      if (raw != null) await p.remove(BankInbox.key);
+      return (0, 0);
+    }
+    var added = 0, skipped = 0;
+    for (final m in msgs) {
+      final (e, _) = addFromSms(m);
+      e == null ? skipped++ : added++;
+    }
+    // لو وصلت رسالة جديدة وإحنا نقرا، نخليها للمرة الجاية
+    await p.reload();
+    final now = BankInbox.decode(p.getString(BankInbox.key));
+    if (now.length > msgs.length) {
+      await p.setString(BankInbox.key, jsonEncode(now.sublist(msgs.length)));
+    } else {
+      await p.remove(BankInbox.key);
+    }
+    lastInbox = (added, skipped);
+    notifyListeners();
+    return (added, skipped);
   }
 
   // ─────────────────────────────── الإشعارات ───────────────────────────────

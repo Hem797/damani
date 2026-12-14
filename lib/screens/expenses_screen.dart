@@ -1,0 +1,423 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../data/bank_sms.dart';
+import '../data/device.dart';
+import '../data/premium.dart';
+import '../data/store.dart';
+import '../data/text_clean.dart';
+import '../main.dart' show Routes;
+import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
+import 'main_shell.dart' show EmptyState;
+
+/// سبب تجاهل رسالة البنك بكلام واضح.
+String smsSkipText(SmsSkip s) => switch (s) {
+      SmsSkip.notPurchase => 'هذي الرسالة مو عملية شراء',
+      SmsSkip.otpOrTransfer => 'تجاهلناها: رمز تحقق أو حوالة أو عملية مرفوضة',
+      SmsSkip.noAmount => 'ما لقينا المبلغ في الرسالة',
+      SmsSkip.foreignCurrency => 'المبلغ بعملة أجنبية بدون المقابل بالريال — أضفه يدوي',
+      SmsSkip.tooLong => 'الرسالة طويلة زيادة',
+      SmsSkip.duplicate => 'هذي العملية مسجلة من قبل',
+    };
+
+/// يقرا رسائل البنك اللي وصلت وهو مقفل (من «الاختصارات» أو المشاركة)، ويعلّم المستخدم.
+Future<void> checkBankInbox(BuildContext context) async {
+  if (!Premium.canUse(Feature.bankSms)) return;
+  final (added, _) = await store.processBankInbox();
+  if (added == 0 || !context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(added == 1 ? 'انسجل مصروف جديد من رسالة البنك' : 'انسجل $added مصاريف من رسائل البنك'),
+    action: SnackBarAction(label: 'عرض', onPressed: () => Navigator.of(context).pushNamed(Routes.expenses)),
+  ));
+}
+
+class ExpensesScreen extends StatefulWidget {
+  const ExpensesScreen({super.key});
+  @override
+  State<ExpensesScreen> createState() => _ExpensesScreenState();
+}
+
+class _ExpensesScreenState extends State<ExpensesScreen> {
+  DateTime _month = DateTime(today.year, today.month);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkBankInbox(context);
+    });
+  }
+
+  Future<void> _paste() async {
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => const PasteSmsSheet(),
+    );
+    if (text == null || !mounted) return;
+    final (e, skip) = store.addFromSms(text);
+    if (e == null) {
+      Device.toast(context, smsSkipText(skip!), icon: Icons.info_outline_rounded);
+      return;
+    }
+    setState(() => _month = DateTime(e.date.year, e.date.month));
+    Device.toast(context, 'انسجل ${fmt(e.amount, 2)} ر.س — ${e.category}', icon: Icons.check_circle_outline_rounded);
+  }
+
+  Future<void> _edit([Expense? e]) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.surface,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (_) => ExpenseSheet(expense: e),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Premium.canUse(Feature.bankSms)) {
+      return const Scaffold(body: SafeArea(child: Column(children: [TopBar(title: 'المصاريف'), Expanded(child: Center(child: EmptyState(icon: Icons.lock_outline_rounded, title: 'هذي الميزة غير متاحة')))])));
+    }
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListenableBuilder(
+          listenable: store,
+          builder: (context, _) {
+            final items = store.expensesIn(_month.year, _month.month).toList()..sort((a, b) => b.date.compareTo(a.date));
+            final total = items.fold(0.0, (s, e) => s + e.amount);
+            final prev = DateTime(_month.year, _month.month - 1);
+            final prevTotal = store.expensesIn(prev.year, prev.month).fold(0.0, (s, e) => s + e.amount);
+            final byCat = <String, double>{};
+            for (final e in items) {
+              byCat[e.category] = (byCat[e.category] ?? 0) + e.amount;
+            }
+            final cats = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+            final isCurrent = _month.year == today.year && _month.month == today.month;
+            return Column(children: [
+              TopBar(
+                title: 'المصاريف',
+                subtitle: 'من رسائل البنك',
+                actions: [CircleIconButton(Icons.auto_mode_rounded, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SmsSetupScreen())))],
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                  children: [
+                    Row(children: [
+                      IconButton(tooltip: 'الشهر السابق', onPressed: () => setState(() => _month = prev), icon: const Icon(Icons.chevron_right_rounded)),
+                      Expanded(child: Text('${arMonths[_month.month - 1]} ${_month.year}', textAlign: TextAlign.center, style: AppText.title)),
+                      IconButton(
+                        tooltip: 'الشهر التالي',
+                        onPressed: isCurrent ? null : () => setState(() => _month = DateTime(_month.year, _month.month + 1)),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                    ]),
+                    AppCard(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('مصاريف الشهر', style: AppText.caption),
+                        Money(total, size: 28, currencySize: 13),
+                        if (prevTotal > 0 && total > 0)
+                          Text(
+                            total >= prevTotal ? '${((total - prevTotal) / prevTotal * 100).round()}% أكثر من ${arMonths[prev.month - 1]}' : '${((prevTotal - total) / prevTotal * 100).round()}% أقل من ${arMonths[prev.month - 1]}',
+                            style: AppText.caption.copyWith(color: total >= prevTotal ? AppColors.warningText : AppColors.successText),
+                          ),
+                        if (cats.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          for (final c in cats)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Column(children: [
+                                Row(children: [
+                                  Icon(ExpenseCategory.icon(c.key), size: 18, color: ExpenseCategory.color(c.key)),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(c.key, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600))),
+                                  Text('${(c.value / total * 100).round()}%  ', style: AppText.caption),
+                                  Money(c.value, size: 13),
+                                ]),
+                                const SizedBox(height: 6),
+                                ProgressLine(value: c.value / cats.first.value, color: ExpenseCategory.color(c.key), height: 6),
+                              ]),
+                            ),
+                        ],
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(child: AppButton('الصق رسالة البنك', icon: Icons.content_paste_rounded, onPressed: _paste)),
+                      const SizedBox(width: 8),
+                      AppButton('يدوي', expand: false, kind: ButtonKind.outline, icon: Icons.add_rounded, onPressed: () => _edit()),
+                    ]),
+                    const SizedBox(height: 12),
+                    if (store.expenses.isEmpty)
+                      AppCard(
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SmsSetupScreen())),
+                        child: Row(children: [
+                          const ProductTile(icon: Icons.auto_mode_rounded, tone: Tone.gold, size: 40),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('سجّلها تلقائيًا', style: AppText.title),
+                              Text('كل رسالة شراء من البنك تنسجل لحالها — إعداد مرة وحدة', style: AppText.caption),
+                            ]),
+                          ),
+                          Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
+                        ]),
+                      ),
+                    if (items.isEmpty && store.expenses.isNotEmpty) const EmptyState(icon: Icons.receipt_long_outlined, title: 'ما فيه مصاريف في هالشهر'),
+                    for (final (i, e) in items.indexed) ...[
+                      if (i == 0 || dateOnly(items[i - 1].date) != dateOnly(e.date))
+                        Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(relativeDay(e.date), style: AppText.captionMedium.copyWith(color: AppColors.textTertiary))),
+                      _tile(e),
+                    ],
+                  ],
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _tile(Expense e) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: AppCard(
+          padding: const EdgeInsets.all(12),
+          onTap: () => _edit(e),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: ExpenseCategory.color(e.category).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+              child: Icon(ExpenseCategory.icon(e.category), color: ExpenseCategory.color(e.category), size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.merchant, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+                Text('${e.category} · ${fmtTime(e.date)}', style: AppText.caption),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Money(e.amount, size: 14, decimals: e.amount == e.amount.roundToDouble() ? 0 : 2),
+          ]),
+        ),
+      );
+}
+
+/// لصق رسالة البنك.
+class PasteSmsSheet extends StatefulWidget {
+  const PasteSmsSheet({super.key});
+  @override
+  State<PasteSmsSheet> createState() => _PasteSmsSheetState();
+}
+
+class _PasteSmsSheetState extends State<PasteSmsSheet> {
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('الصق رسالة البنك', style: AppText.h3),
+            Text('انسخ رسالة الشراء من تطبيق الرسائل والصقها هنا. نص الرسالة ما ينحفظ — بس المبلغ والمحل والتاريخ.', style: AppText.caption),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _c,
+              autofocus: true,
+              minLines: 4,
+              maxLines: 8,
+              maxLength: BankSms.maxLength,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(hintText: 'شراء عبر نقاط البيع\nمبلغ: 45.50 SAR\nلدى: ...', counterText: ''),
+              style: AppText.body,
+            ),
+            const SizedBox(height: 12),
+            AppButton('سجّلها', icon: Icons.check_rounded, onPressed: _c.text.trim().length < 8 ? null : () => Navigator.of(context).pop(_c.text)),
+          ]),
+        ),
+      );
+}
+
+/// تعديل أو إضافة مصروف: التصنيف (يتذكره للمحل)، المبلغ، المحل — وحذف، وتحويل لفاتورة ضمان.
+class ExpenseSheet extends StatefulWidget {
+  const ExpenseSheet({super.key, this.expense});
+  final Expense? expense;
+  @override
+  State<ExpenseSheet> createState() => _ExpenseSheetState();
+}
+
+class _ExpenseSheetState extends State<ExpenseSheet> {
+  late final _amount = TextEditingController(text: widget.expense == null ? '' : fmtPlain(widget.expense!.amount));
+  late final _merchant = TextEditingController(text: widget.expense?.merchant ?? '');
+  late String _category = widget.expense?.category ?? 'أخرى';
+  bool _tried = false;
+
+  static String fmtPlain(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _merchant.dispose();
+    super.dispose();
+  }
+
+  double? get _value {
+    final v = double.tryParse(toLatinDigits(_amount.text).replaceAll(',', '').trim());
+    return v == null || v <= 0 || v > Expense.maxAmount ? null : v;
+  }
+
+  void _save() {
+    setState(() => _tried = true);
+    final v = _value;
+    final m = cleanText(_merchant.text, max: Expense.maxMerchant);
+    if (v == null || m.isEmpty) return;
+    final e = widget.expense;
+    if (e == null) {
+      store.addExpense(Expense(id: store.newId(), amount: v, merchant: m, category: _category, date: DateTime.now(), source: 'manual'));
+    } else {
+      store.updateExpense(e.copyWith(amount: v, merchant: m, category: _category));
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.expense;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e == null ? 'مصروف جديد' : 'تعديل المصروف', style: AppText.h3),
+            if (e != null) Text('${fmtDate(e.date)} · ${fmtTime(e.date)}${e.source == 'sms' ? ' · من رسالة البنك' : ''}', style: AppText.caption),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _merchant,
+              maxLength: Expense.maxMerchant,
+              inputFormatters: const [LatinDigitsFormatter()],
+              decoration: InputDecoration(labelText: 'المحل', counterText: '', errorText: _tried && cleanText(_merchant.text).isEmpty ? 'اكتب اسم المحل' : null),
+              style: AppText.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: const [DecimalDigitsFormatter()],
+              maxLength: 10,
+              decoration: InputDecoration(labelText: 'المبلغ', suffixText: 'ر.س', counterText: '', errorText: _tried && _value == null ? 'اكتب مبلغ صحيح' : null),
+              style: AppText.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            Text('التصنيف', style: AppText.title),
+            if (e != null) Text('نتذكره لـ «${e.merchant}» المرة الجاية', style: AppText.caption),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final c in ExpenseCategory.all) SelectChip(c, icon: ExpenseCategory.icon(c), selected: _category == c, onTap: () => setState(() => _category = c)),
+            ]),
+            const SizedBox(height: 16),
+            AppButton('حفظ', icon: Icons.check_rounded, onPressed: _save),
+            if (e != null) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: AppButton('حوّلها لفاتورة ضمان', kind: ButtonKind.outline, icon: Icons.verified_outlined, height: 46, onPressed: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    nav.pushNamed(Routes.invoiceForm, arguments: InvoiceDraft(store: e.merchant == 'غير معروف' ? null : e.merchant, total: e.amount, date: e.date));
+                  }),
+                ),
+                const SizedBox(width: 8),
+                AppButton('حذف', expand: false, kind: ButtonKind.outline, icon: Icons.delete_outline_rounded, height: 46, onPressed: () {
+                  store.removeExpense(e.id);
+                  Navigator.of(context).pop();
+                }),
+              ]),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// خطوات التسجيل التلقائي (مرة وحدة).
+class SmsSetupScreen extends StatelessWidget {
+  const SmsSetupScreen({super.key, this.ios});
+
+  /// للاختبارات: نجبر شكل iPhone أو Android.
+  final bool? ios;
+
+  @override
+  Widget build(BuildContext context) {
+    final isIos = ios ?? (!kIsWeb && Platform.isIOS);
+    final steps = isIos
+        ? const [
+            ('افتح تطبيق «الاختصارات»', 'من تحت اختر «الأتمتة»، وبعدها «+» أو «أتمتة جديدة».'),
+            ('اختر «رسالة»', '«المرسل»: اختر اسم البنك (مثل AlRajhiBank). و«الرسالة تحتوي على»: شراء'),
+            ('اختر «تشغيل فورًا»', 'عشان ما يسألك كل مرة، وبعدها «التالي».'),
+            ('أضف إجراء ضماني', '«أتمتة جديدة فارغة» ← «إضافة إجراء» ← ابحث «ضماني» ← «سجّل رسالة بنك في ضماني».'),
+            ('اربط نص الرسالة', 'اضغط «نص الرسالة» في الإجراء واختر «الرسالة» (Shortcut Input)، وبعدها «تم».'),
+            ('خلاص!', 'كل رسالة شراء من البنك تنسجل وتتصنف لحالها، وتشوفها أول ما تفتح ضماني. كرر الخطوات لكل بنك عندك، وللرسائل الإنجليزية خل الكلمة Purchase.'),
+          ]
+        : const [
+            ('افتح رسالة البنك', 'في تطبيق الرسائل، اضغط مطولًا على رسالة الشراء.'),
+            ('اختر «مشاركة»', 'وبعدها اختر «ضماني».'),
+            ('خلاص!', 'تنسجل الرسالة وتتصنف لحالها. (القراءة التلقائية للرسائل على أندرويد تحتاج موافقة خاصة من Google Play.)'),
+          ];
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          TopBar(title: 'التسجيل التلقائي', subtitle: isIos ? 'iPhone — مرة وحدة وخلاص' : 'Android'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              children: [
+                for (final (i, (t, d)) in steps.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AppCard(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle),
+                          child: Text('${i + 1}', style: AppText.title.copyWith(color: Colors.white, fontSize: 14)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: AppText.title), const SizedBox(height: 2), Text(d, style: AppText.caption)])),
+                      ]),
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary700),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'خصوصيتك: ضماني ما يقدر يقرا رسائلك. أنت اللي تحدد وش يوصله، والرسالة تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون رقم البطاقة ولا الرصيد. ورسائل رموز التحقق والحوالات تتجاهل.',
+                      style: AppText.caption,
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}

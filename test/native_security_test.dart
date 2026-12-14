@@ -101,4 +101,41 @@ void main() {
       }
     });
   });
+
+  group('صندوق رسائل البنك (Swift و Kotlin و Dart)', () {
+    final swift = read('ios/Runner/BankMessageIntent.swift');
+    final kotlin = read('android/app/src/main/kotlin/sa/edu/qu/damani/MainActivity.kt');
+    final dart = read('lib/data/bank_sms.dart');
+
+    test('نفس المفتاح ونفس الحدود في الثلاثة', () {
+      expect(dart, contains("static const key = 'damani.pendingSms'"));
+      expect(swift, contains('"flutter.damani.pendingSms"'));
+      expect(kotlin, contains('"flutter.damani.pendingSms"'));
+      expect(swift, contains('maxPending = 50'));
+      expect(kotlin, contains('MAX_PENDING = 50'));
+      expect(dart, contains('maxPending = 50'));
+      expect(swift, contains('maxLength = 1000'));
+      expect(kotlin, contains('MAX_LENGTH = 1000'));
+      expect(dart, contains('maxLength = 1000'));
+    });
+
+    test('الإجراء ما يفتح التطبيق، ولا يكلّم النت', () {
+      expect(swift, contains('openAppWhenRun = false'));
+      for (final net in ['URLSession', 'URLRequest', 'http']) {
+        expect(swift, isNot(contains(net)), reason: net);
+      }
+      for (final net in ['HttpURLConnection', 'okhttp', 'URL(']) {
+        expect(kotlin, isNot(contains(net)), reason: net);
+      }
+    });
+
+    test('الملف داخل مشروع Xcode، وأندرويد يقبل نص بس', () {
+      final pbx = read('ios/Runner.xcodeproj/project.pbxproj');
+      expect('BankMessageIntent.swift in Sources'.allMatches(pbx).length, 2);
+      final manifest = read('android/app/src/main/AndroidManifest.xml');
+      expect(manifest, contains('android.intent.action.SEND'));
+      expect(RegExp(r'android:mimeType="([^"]+)"').allMatches(manifest).map((m) => m.group(1)).toSet(), {'text/plain'});
+    });
+  });
 }
+

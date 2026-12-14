@@ -221,3 +221,35 @@ describe('أسماء صور النسخة الاحتياطية', () => {
   });
 });
 
+describe('المصاريف (رسائل البنك)', () => {
+  const expense = (o = {}) => ({ id: 'x1', amount: 45.5, merchant: 'BINDAWOOD', category: 'بقالة', date: '2026-12-14T10:22:00.000', source: 'sms', updatedAt: serverTimestamp(), ...o });
+
+  test('صاحب الحساب يضيف ويقرا ويحذف', async () => {
+    const db = alice();
+    await assertSucceeds(setDoc(doc(db, 'users/alice/expenses/x1'), expense()));
+    await assertSucceeds(getDoc(doc(db, 'users/alice/expenses/x1')));
+    await assertSucceeds(deleteDoc(doc(db, 'users/alice/expenses/x1')));
+  });
+
+  test('مستخدم ثاني أو بدون دخول ممنوع', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/expenses/x2'), expense({ id: 'x2' })));
+    await assertFails(getDoc(doc(bob(), 'users/alice/expenses/x2')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/expenses/x3'), expense({ id: 'x3' })));
+    await assertFails(getDoc(doc(guest(), 'users/alice/expenses/x2')));
+  });
+
+  test('حقول زايدة (رقم بطاقة، رصيد، نص الرسالة) تنرفض', async () => {
+    const db = alice();
+    for (const extra of [{ card: '1234' }, { balance: 9000 }, { sms: 'شراء ...' }]) {
+      await assertFails(setDoc(doc(db, 'users/alice/expenses/x4'), expense({ id: 'x4', ...extra })));
+    }
+  });
+
+  test('قيم غلط تنرفض', async () => {
+    const db = alice();
+    for (const bad of [{ amount: 0 }, { amount: -5 }, { amount: 2000000 }, { amount: '45' }, { merchant: '' }, { merchant: 'x'.repeat(61) }, { category: 'hack' }, { source: 'api' }, { id: 'other' }]) {
+      await assertFails(setDoc(doc(db, 'users/alice/expenses/x5'), expense({ id: 'x5', ...bad })));
+    }
+  });
+});
+

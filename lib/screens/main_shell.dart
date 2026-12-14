@@ -13,6 +13,7 @@ import '../main.dart';
 import '../theme/app_theme.dart';
 import '../data/text_clean.dart';
 import '../widgets/ui.dart';
+import 'expenses_screen.dart';
 
 /// الهيكل الرئيسي: أربعة أقسام + زر إضافة في المنتصف.
 class MainShell extends StatefulWidget {
@@ -41,6 +42,7 @@ class _MainShellState extends State<MainShell> {
         Navigator.of(context).pushNamed(Routes.details, arguments: fromNotification);
       }
       if (widget.openAddSheet) showAddInvoiceSheet(context);
+      checkBankInbox(context);
       final id = widget.addedProductId;
       if (id != null) {
         final reminders = store.byId(id)?.reminders.isNotEmpty ?? false;
@@ -780,6 +782,10 @@ class _StatsTabState extends State<StatsTab> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 130),
                   children: [
+                    if (Premium.canUse(Feature.bankSms)) ...[
+                      const ExpensesEntryCard(),
+                      const SizedBox(height: 12),
+                    ],
                     Container(
                       height: 44,
                       padding: const EdgeInsets.all(4),
@@ -1303,6 +1309,32 @@ class ProfileTab extends StatelessWidget {
           ]),
         ),
         if (!last) Divider(height: 1, indent: 50, color: AppColors.divider),
+      ]),
+    );
+  }
+}
+
+/// بطاقة «المصاريف اليومية» في الإحصائيات: مجموع الشهر من رسائل البنك.
+class ExpensesEntryCard extends StatelessWidget {
+  const ExpensesEntryCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final month = store.expensesIn(today.year, today.month).toList();
+    final total = month.fold(0.0, (s, e) => s + e.amount);
+    return AppCard(
+      onTap: () => Navigator.of(context).pushNamed(Routes.expenses),
+      child: Row(children: [
+        const ProductTile(icon: Icons.sms_outlined, tone: Tone.gold, size: 44),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('المصاريف اليومية', style: AppText.title),
+            Text(month.isEmpty ? 'سجّل مشترياتك من رسائل البنك وتتصنف لحالها' : '${month.length} عملية في ${arMonths[today.month - 1]}', style: AppText.caption),
+          ]),
+        ),
+        if (month.isNotEmpty) Money(total, size: 15),
+        Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
       ]),
     );
   }

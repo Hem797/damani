@@ -13,7 +13,8 @@ enum Feature {
   cloudBackup(paid: true),
   spendingReport(paid: true),
   resalePage(paid: true),
-  emailImport(paid: true);
+  emailImport(paid: true),
+  bankSms(paid: true);
 
   const Feature({required this.paid});
 
