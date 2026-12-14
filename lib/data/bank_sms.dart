@@ -193,13 +193,13 @@ class ExpenseCategorizer {
   static const _rules = <String, List<String>>{
     'بقالة': [
       'بنده', 'panda', 'الدانوب', 'danube', 'التميمي', 'tamimi', 'بن داود', 'bindawood', 'العثيم', 'othaim', 'كارفور', 'carrefour', 'لولو', 'lulu',
-      'نستو', 'nesto', 'المزرعه', 'farm superstore', 'سوبرماركت', 'supermarket', 'هايبر', 'hyper', 'بقاله', 'grocery', 'تموينات', 'نينجا', 'ninja', 'نعناع', 'nana',
+      'نستو', 'nesto', 'المزرعه', 'farm superstore', 'سوبرماركت', 'supermarket', 'هايبر', 'hyper', 'بقاله', 'grocery', 'تموينات', 'tamweenat', 'tamwinat', 'tamwenat', 'نينجا', 'ninja', 'نعناع', 'nana',
       'اسواق', 'markets', 'خضار', 'ملحمه', 'مخبز', 'bakery',
     ],
     'مطاعم وقهوة': [
       'مطعم', 'restaurant', 'كافيه', 'cafe', 'coffee', 'قهوه', 'كوفي', 'هرفي', 'herfy', 'البيك', 'albaik', 'al baik', 'ماكدونالدز', 'mcdonald', 'كنتاكي', 'kfc',
       'برجر', 'burger', 'بيتزا', 'pizza', 'شاورما', 'shawarma', 'starbucks', 'ستاربكس', 'دانكن', 'dunkin', 'كودو', 'kudu', 'هنقرستيشن', 'hungerstation', 'جاهز', 'jahez',
-      'مرسول', 'mrsool', 'كيتا', 'keeta', 'the chefz', 'شيفز', 'بارنز', 'barns', 'tim hortons', 'هورتنز', 'dr.cafe', 'دكتور كيف', 'half million', 'مشويات', 'حلويات', 'sweets',
+      'مرسول', 'mrsool', 'كيتا', 'keeta', 'the chefz', 'شيفز', 'بارنز', 'barns', 'tim hortons', 'هورتنز', 'dr.cafe', 'دكتور كيف', 'ofd', 'half million', 'مشويات', 'حلويات', 'sweets',
     ],
     'وقود وسيارة': [
       'ساسكو', 'sasco', 'الدريس', 'aldrees', 'al drees', 'بترومين', 'petromin', 'نفط', 'fuel', 'petrol', 'محطه', 'بنزين', 'وقود', 'غسيل سيارات', 'car wash',
