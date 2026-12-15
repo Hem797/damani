@@ -161,6 +161,8 @@ class AppStore extends ChangeNotifier {
     clearAll();
     _read = {};
     _prefs?.setStringList('read', const []);
+    // رسائل بنك وصلت ولا انقرت للحين (فيها نص الرسالة): ما تروح للحساب الجاي
+    await _prefs?.remove(BankInbox.key);
     email = '';
     setOwner(null);
     _saveUser();

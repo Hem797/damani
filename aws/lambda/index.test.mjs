@@ -35,6 +35,7 @@ function token(payload = {}, { header = {}, key = privateKey } = {}) {
     iat: t - 10,
     exp: t + 3600,
     auth_time: t - 100,
+    email_verified: true,
     firebase: { sign_in_provider: 'password' },
     ...payload,
   });
@@ -177,6 +178,31 @@ describe('الدالة كاملة', () => {
 
   test('GET ممنوع (POST بس)', async () => {
     assert.equal((await call({}, token(), 'GET')).statusCode, 405);
+  });
+
+  test('الرفع لإيميل متأكد منه بس، والتنزيل والحذف مسموحة', async () => {
+    const unverified = token({ email_verified: false });
+    const up = await call({ action: 'upload', name: 'a.jpg', contentType: 'image/jpeg', size: 10 }, unverified);
+    assert.equal(up.statusCode, 403);
+    assert.equal(JSON.parse(up.body).error, 'email_unverified');
+    assert.ok(!up.body.includes('amazonaws'));
+    const noClaim = token({ email_verified: undefined });
+    assert.equal((await call({ action: 'upload', name: 'a.jpg', contentType: 'image/jpeg', size: 10 }, noClaim)).statusCode, 403);
+    assert.equal((await call({ action: 'download', name: 'a.jpg' }, unverified)).statusCode, 200);
+    assert.equal((await call({ action: 'delete', name: 'a.jpg' }, unverified)).statusCode, 200);
+  });
+
+  test('سقف يومي للرفع لكل مستخدم (حد للصرف)', async () => {
+    let n = NOW;
+    const hh = makeHandler({ env, now: () => n, credentials: creds });
+    const up = (sub = 'aliceUid123') =>
+      hh({ requestContext: { http: { method: 'POST' } }, headers: { authorization: `Bearer ${token({ sub })}` }, body: JSON.stringify({ action: 'upload', name: 'a.jpg', contentType: 'image/jpeg', size: 10 }) });
+    for (let i = 0; i < LIMITS.uploadsPerDay; i++) {
+      n = NOW + i * 1001; // أقل من 60 بالدقيقة
+      assert.equal((await up()).statusCode, 200, `رفع ${i}`);
+    }
+    assert.equal((await up()).statusCode, 429);
+    assert.equal((await up('bobUid')).statusCode, 200);
   });
 
   test('حد الطلبات لكل مستخدم', async () => {

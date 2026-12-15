@@ -18,6 +18,12 @@ Parameters:
     MinValue: 1
     MaxValue: 50
     Description: سقف الطلبات المتزامنة (سقف للصرف — القاعدة 16)
+  StorageAlertGB:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    MaxValue: 1000
+    Description: تنبيه لو حجم الصور في الحاوية تعدّى هذا الرقم بالقيقا (حد للصرف — القاعدة 16)
 
 Resources:
   # ─── الحاوية: خاصة بالكامل، مشفّرة، و HTTPS بس ───
@@ -187,6 +193,26 @@ Resources:
       Period: 300
       EvaluationPeriods: 1
       Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  # حجم الحاوية (S3 يحسبه مرة باليوم، مجانًا): تنبيه قبل ما تكبر الفاتورة
+  StorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: حجم صور ضماني في S3 تعدّى الحد (رفع غير طبيعي أو مستخدمين أكثر من المتوقع)
+      Namespace: AWS/S3
+      MetricName: BucketSizeBytes
+      Dimensions:
+        - Name: BucketName
+          Value: !Ref ImagesBucket
+        - Name: StorageType
+          Value: StandardStorage
+      Statistic: Average
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: !Sub '${StorageAlertGB}000000000'
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertsTopic]

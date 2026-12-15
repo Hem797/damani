@@ -50,6 +50,7 @@ class Limits {
   static final signIn = RateLimiter(max: 5, window: const Duration(minutes: 5));
   static final signUp = RateLimiter(max: 3, window: const Duration(minutes: 10));
   static final resetPassword = RateLimiter(max: 3, window: const Duration(hours: 1));
+  static final verifyEmail = RateLimiter(max: 3, window: const Duration(hours: 1));
   static final manualSync = RateLimiter(max: 3, window: const Duration(minutes: 1));
   static final claims = RateLimiter(max: 5, window: const Duration(minutes: 10));
 
@@ -63,7 +64,7 @@ class Limits {
   static final testNotice = RateLimiter(max: 3, window: const Duration(minutes: 1));
 
   static void resetAll() {
-    for (final l in [signIn, signUp, resetPassword, manualSync, claims, imageUploads, emailImport, testNotice]) {
+    for (final l in [signIn, signUp, resetPassword, verifyEmail, manualSync, claims, imageUploads, emailImport, testNotice]) {
       l.reset();
     }
   }

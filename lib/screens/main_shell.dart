@@ -1035,6 +1035,29 @@ class ProfileTab extends StatelessWidget {
       ) ??
       false;
 
+  /// تأكيد الإيميل: يتحقق لو ضغط الرابط، وإلا يعرض إعادة الإرسال.
+  Future<void> _verifyEmail(BuildContext context) async {
+    try {
+      if (await Cloud.instance.checkVerified()) {
+        if (context.mounted) Device.toast(context, 'تم تأكيد إيميلك');
+        return;
+      }
+    } catch (e) {
+      if (context.mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
+      return;
+    }
+    if (!context.mounted) return;
+    final email = Cloud.instance.user?.email ?? '';
+    final resend = await _confirm(context, 'ما تأكد للحين', 'افتح الإيميل اللي أرسلناه لـ $email واضغط الرابط اللي فيه، وبعدها ارجع واضغط «أكّد إيميلك». ما لقيته؟ شوف مجلد الرسائل غير المرغوب فيها (Spam).', 'أرسله مرة ثانية');
+    if (!resend || !context.mounted) return;
+    try {
+      await Cloud.instance.resendVerification();
+      if (context.mounted) Device.toast(context, 'أرسلنا الرابط مرة ثانية');
+    } catch (e) {
+      if (context.mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
+    }
+  }
+
   Future<void> _editName(BuildContext context) async {
     final c = TextEditingController(text: store.userName == 'ضيف' ? '' : store.userName);
     final v = await showDialog<String>(
@@ -1120,6 +1143,8 @@ class ProfileTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Column(children: [
             _group('البيانات والأمان', [
+              if (cloud.signedIn && !cloud.emailVerified)
+                _tile(Icons.mark_email_unread_outlined, 'أكّد إيميلك', tone: Tone.warning, sub: 'اضغط الرابط اللي وصلك على إيميلك، وبعدها اضغط هنا', onTap: () => _verifyEmail(context)),
               if (cloud.signedIn)
                 _tile(cloud.lastError != null ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, 'الحفظ السحابي',
                     sub: cloud.syncing
@@ -1132,7 +1157,9 @@ class ProfileTab extends StatelessWidget {
                     onTap: cloud.syncing ? null : () => syncNow(context)),
               if (cloud.signedIn && cloud.imagesEnabled)
                 _tile(cloud.imagesUnavailable ? Icons.hide_image_outlined : Icons.photo_library_outlined, 'نسخة الصور',
-                    sub: cloud.imagesUnavailable
+                    sub: !cloud.emailVerified
+                        ? 'تشتغل بعد ما تأكّد إيميلك — صورك محفوظة على جوالك'
+                        : cloud.imagesUnavailable
                         ? 'غير مفعّلة بعد — صورك محفوظة على جوالك'
                         : cloud.imagesPending > 0
                             ? '${cloud.imagesPending} صورة بانتظار الرفع'

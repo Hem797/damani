@@ -198,6 +198,16 @@ void main() {
       expect(await store.processBankInbox(), (0, 0));
     });
 
+    test('الخروج يمسح رسائل البنك اللي ما انقرت (ما تروح للحساب الجاي)', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(BankInbox.key, jsonEncode(['شراء\nمبلغ: 30 ريال\nلدى: HERFY\nبطاقة: 1111']));
+      store.addExpense(Expense(id: 'e1', amount: 10, merchant: 'X', category: 'بقالة', date: DateTime(2026, 12, 1)));
+      await store.wipeDevice();
+      expect(prefs.getString(BankInbox.key), isNull);
+      expect(store.expenses, isEmpty);
+      expect(await store.processBankInbox(), (0, 0));
+    });
+
     test('النسخة الاحتياطية فيها المصاريف وترجع', () {
       store.addExpense(Expense(id: 'e1', amount: 10, merchant: 'X', category: 'بقالة', date: DateTime(2026, 12, 1)));
       final b = store.backupData();

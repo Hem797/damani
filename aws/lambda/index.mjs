@@ -6,6 +6,7 @@
 // - التحقق من التوكن بمفاتيح Google العامة (RS256)، والمشروع والمُصدر ووقت الانتهاء، ودخول بالإيميل وكلمة المرور.
 // - الطلب يتفحص بصرامة: حقول معروفة بس، اسم ملف بنمط ثابت، نوع صورة، وحجم ≤ 5 ميقا (القاعدة 8 و14).
 // - رابط الرفع يفرض الحجم والنوع، وما يكتب فوق ملف موجود (If-None-Match: *).
+// - الرفع لإيميل متأكد منه بس (email_verified): حساب بإيميل وهمي ما يقدر يعبي الحاوية ويكلّف (القاعدة 16).
 // - حد للطلبات لكل مستخدم (القاعدة 15)، وسجلات بدون توكنات ولا معرّفات كاملة (القاعدة 19).
 // - بدون مكتبات خارجية: node:crypto بس (القاعدة 17 و18).
 import { createHash, createHmac, createVerify, X509Certificate } from 'node:crypto';
@@ -44,6 +45,11 @@ export class AuthError extends Error {}
 
 /** يرجّع uid لو التوكن سليم، وإلا يرمي AuthError. */
 export async function verifyFirebaseToken(token, projectId, now = Date.now()) {
+  return (await verifyFirebaseClaims(token, projectId, now)).uid;
+}
+
+/** نفس [verifyFirebaseToken]، ومعه هل الإيميل متأكد منه. */
+export async function verifyFirebaseClaims(token, projectId, now = Date.now()) {
   if (typeof token !== 'string' || token.length > 4096) throw new AuthError('format');
   const parts = token.split('.');
   if (parts.length !== 3) throw new AuthError('format');
@@ -71,7 +77,7 @@ export async function verifyFirebaseToken(token, projectId, now = Date.now()) {
   if (typeof payload.auth_time !== 'number' || payload.auth_time > t + skew) throw new AuthError('auth_time');
   if (typeof payload.sub !== 'string' || !UID.test(payload.sub)) throw new AuthError('sub');
   if (payload.firebase?.sign_in_provider !== 'password') throw new AuthError('provider');
-  return payload.sub;
+  return { uid: payload.sub, emailVerified: payload.email_verified === true };
 }
 
 // ─────────────────────────────── روابط S3 المؤقتة (SigV4) ───────────────────────────────
@@ -116,18 +122,21 @@ export function presign({ method, bucket, region, key, headers = {}, expires = U
 
 // لكل نسخة من الدالة (best-effort). السقف الحقيقي للصرف: ReservedConcurrentExecutions في القالب + تنبيه الميزانية.
 const hits = new Map();
-export const LIMITS = { perMinute: 60, perDay: 1500 };
+// uploadsPerDay = نفس سقف التطبيق (Limits.imageUploads): 300 × 5 ميقا = 1.5 قيقا باليوم كحد أقصى لكل حساب.
+export const LIMITS = { perMinute: 60, perDay: 1500, uploadsPerDay: 300 };
 
-export function rateLimited(uid, now = Date.now()) {
-  const h = hits.get(uid) ?? { minute: [], day: [] };
+export function rateLimited(uid, now = Date.now(), upload = false) {
+  const h = hits.get(uid) ?? { minute: [], day: [], uploads: [] };
   h.minute = h.minute.filter((t) => now - t < 60_000);
   h.day = h.day.filter((t) => now - t < 86_400_000);
-  if (h.minute.length >= LIMITS.perMinute || h.day.length >= LIMITS.perDay) {
+  h.uploads = h.uploads.filter((t) => now - t < 86_400_000);
+  if (h.minute.length >= LIMITS.perMinute || h.day.length >= LIMITS.perDay || (upload && h.uploads.length >= LIMITS.uploadsPerDay)) {
     hits.set(uid, h);
     return true;
   }
   h.minute.push(now);
   h.day.push(now);
+  if (upload) h.uploads.push(now);
   hits.set(uid, h);
   if (hits.size > 5000) hits.delete(hits.keys().next().value);
   return false;
@@ -185,24 +194,30 @@ export function makeHandler({ env = process.env, now = () => Date.now(), credent
     // الصلاحية أول، قبل ما نقرا جسم الطلب (القاعدة 7)
     const auth = event.headers?.authorization ?? event.headers?.Authorization ?? '';
     const token = /^Bearer (.+)$/.exec(auth)?.[1];
-    let uid;
+    let uid, emailVerified;
     try {
-      uid = await verifyFirebaseToken(token, projectId, now());
+      ({ uid, emailVerified } = await verifyFirebaseClaims(token, projectId, now()));
     } catch (e) {
       log({ level: 'warn', msg: 'auth_rejected', reason: e instanceof AuthError ? e.message : 'error' });
       return json(401, { error: 'unauthorized' });
-    }
-    if (rateLimited(uid, now())) {
-      log({ level: 'warn', msg: 'rate_limited', user: short(uid) });
-      return json(429, { error: 'rate_limited' });
     }
     let req;
     try {
       const raw = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString('utf8') : event.body;
       req = parseRequest(raw);
     } catch (e) {
+      if (rateLimited(uid, now())) return json(429, { error: 'rate_limited' });
       log({ level: 'warn', msg: 'bad_request', reason: e instanceof BadRequest ? e.message : 'error', user: short(uid) });
       return json(400, { error: 'bad_request' });
+    }
+    // الرفع يكلّف: لإيميل متأكد منه بس (التنزيل والحذف مسموحة عشان صاحب الحساب يرجّع أو يمسح صوره)
+    if (req.action === 'upload' && !emailVerified) {
+      log({ level: 'warn', msg: 'email_unverified', user: short(uid) });
+      return json(403, { error: 'email_unverified' });
+    }
+    if (rateLimited(uid, now(), req.action === 'upload')) {
+      log({ level: 'warn', msg: 'rate_limited', user: short(uid) });
+      return json(429, { error: 'rate_limited' });
     }
     const key = `users/${uid}/images/${req.name}`;
     const c = creds();

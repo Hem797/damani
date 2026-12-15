@@ -90,6 +90,30 @@ void main() {
     expect(doc.toString(), isNot(contains(tmp.path)));
   });
 
+  test('إيميل ما تأكد: الصور ما ترتفع (تبقى على الجوال)، والفواتير تتزامن عادي', () async {
+    auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u1', email: 'ali@example.com', isEmailVerified: false));
+    Cloud.instance.attach(auth, db, images: storage);
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    expect(Cloud.instance.emailVerified, isFalse);
+    store.add(_p('n1', invoice: image('1733990000123.jpg').path));
+    expect(await Cloud.instance.saveNow(), SaveResult.synced);
+    await Cloud.instance.syncImages();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(storage.uploads, isEmpty);
+    expect(await remote('products', 'n1'), isNotNull);
+    expect(await Cloud.instance.checkVerified(), isFalse);
+  });
+
+  test('إعادة إرسال رابط التأكيد لها حد', () async {
+    auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u1', email: 'ali@example.com', isEmailVerified: false));
+    Cloud.instance.attach(auth, db, images: storage);
+    await Cloud.instance.signIn('ali@example.com', 'secret123');
+    for (var i = 0; i < 3; i++) {
+      await Cloud.instance.resendVerification();
+    }
+    expect(Cloud.instance.resendVerification, throwsA(isA<RateLimited>()));
+  });
+
   test('ما ترتفع نفس الصورة مرتين', () async {
     await Cloud.instance.signIn('ali@example.com', 'secret123');
     store.add(_p('n1', invoice: image('1733990000123.jpg').path));

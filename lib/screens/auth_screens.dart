@@ -57,7 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await Cloud.instance.signIn(_email.text, _password.text);
       }
       if (!mounted) return;
-      if (_signup) Device.toast(context, 'أرسلنا لك رابط تأكيد على إيميلك');
+      if (_signup) Device.toast(context, 'أرسلنا لك رابط تأكيد على إيميلك — اضغطه عشان تشتغل نسخة الصور');
       _goHome();
     } catch (e) {
       if (mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);

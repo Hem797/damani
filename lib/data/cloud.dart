@@ -91,6 +91,31 @@ class Cloud extends ChangeNotifier {
   User? get user => _auth?.currentUser;
   bool get signedIn => user != null;
 
+  /// الإيميل متأكد منه؟ (ضغط الرابط اللي وصله عند التسجيل). نسخة الصور تنتظره:
+  /// سيرفر الصور يرفض الرفع بدونه، عشان حساب بإيميل وهمي ما يعبي التخزين ويكلّف.
+  bool get emailVerified => user?.emailVerified ?? false;
+
+  /// يتأكد من السيرفر لو المستخدم ضغط رابط التأكيد، ويجدد التوكن عشان يحمل التأكيد.
+  Future<bool> checkVerified() async {
+    final u = user;
+    if (u == null) return false;
+    if (!u.emailVerified) {
+      await retryNetwork(() => u.reload());
+      if (user?.emailVerified ?? false) await user?.getIdToken(true);
+    }
+    notifyListeners();
+    if (emailVerified) unawaited(syncImages());
+    return emailVerified;
+  }
+
+  /// يرسل رابط التأكيد مرة ثانية (بحد: 3 بالساعة).
+  Future<void> resendVerification() async {
+    final u = user;
+    if (u == null || u.emailVerified) return;
+    Limits.verifyEmail.hit();
+    await retryNetwork(() => u.sendEmailVerification());
+  }
+
   Future<void> init() async {
     final options = FirebaseConfig.options;
     if (options == null) return;
@@ -232,7 +257,6 @@ class Cloud extends ChangeNotifier {
       _sentProducts = {};
       _sentClaims = {};
       _sentExpenses = {};
-    _sentExpenses = {};
       _sentName = null;
       _clearImageState();
     }
@@ -250,7 +274,7 @@ class Cloud extends ChangeNotifier {
     if (!signedIn) return;
     _set(syncing: true);
     try {
-      // التوكن (JWT) عمره ساعة ويتجدد لحاله؛ هنا نتأكد من السيرفر إن الحساب ما انحذف أو انوقف.
+      // التوكن (JWT) عمره ساعة ويتجدد لحاله؛ هنا نجدده من السيرفر غصب عشان نعرف لو الحساب انحذف أو انوقف.
       if (!await _sessionValid()) return;
       await _loadImageState();
       final results = await Future.wait([_me.get(), _me.collection('products').get(), _me.collection('claims').get(), _me.collection('expenses').get()]);
@@ -316,7 +340,7 @@ class Cloud extends ChangeNotifier {
   /// الجلسة صالحة؟ يجدد التوكن من السيرفر؛ لو الحساب انحذف أو انوقف من مكان ثاني نطلّعه.
   Future<bool> _sessionValid() async {
     try {
-      await user?.getIdToken();
+      await user?.getIdToken(true);
       return true;
     } on FirebaseAuthException catch (e) {
       if (const {'user-disabled', 'user-not-found', 'user-token-expired', 'invalid-user-token'}.contains(e.code)) {
@@ -442,6 +466,8 @@ class Cloud extends ChangeNotifier {
       _failures = 0;
       unawaited(_push());
     }
+    // رجع من الإيميل بعد ما ضغط رابط التأكيد؟
+    if (signedIn && !emailVerified) unawaited(checkVerified().then((_) {}, onError: (_) {}));
     if (signedIn && (imagesPending > 0 || _restoring.isNotEmpty)) {
       _imageFailures = 0;
       unawaited(syncImages());
@@ -599,7 +625,8 @@ class Cloud extends ChangeNotifier {
   /// يرفع الصور اللي ما ارتفعت، ويحذف من السحابة الصور اللي ما عادت مستخدمة.
   /// يشتغل بعد كل حفظ ناجح، وما يأخر «تم» (البيانات أول، والصور وراها).
   Future<void> syncImages() async {
-    if (!imagesEnabled || !signedIn || _imagesBusy || store.isDemo) return;
+    // الرفع لإيميل متأكد منه بس (نفس سيرفر الصور)؛ الصور تبقى على الجوال لين يتأكد
+    if (!imagesEnabled || !signedIn || !emailVerified || _imagesBusy || store.isDemo) return;
     _imagesBusy = true;
     final uid = user!.uid;
     var changed = false;
