@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'data/cloud.dart';
+import 'data/device.dart';
+import 'data/image_backup.dart';
 import 'data/lock.dart';
 import 'data/reminders.dart';
 import 'data/store.dart';
@@ -20,12 +22,23 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
   await store.load();
+  await tidyFiles();
   await Cloud.instance.init();
   await Reminders.init();
   Reminders.onOpen = (id) => navigatorKey.currentState?.pushNamed(Routes.details, arguments: id);
   Reminders.reschedule(store.products);
   store.addListener(() => Reminders.reschedule(store.products));
   runApp(const DamaniApp());
+}
+
+/// أول ما يفتح: يصلّح مسارات الصور، ويمسح الصور اللي ما لها فاتورة والملفات المؤقتة من آخر مرة.
+Future<void> tidyFiles() async {
+  try {
+    store.tidyAttachments(await ImageFiles.attachmentsDir());
+  } catch (e) {
+    debugPrint('tidyFiles failed: ${e.runtimeType}'); // التنظيف ما يوقف فتح التطبيق أبد
+  }
+  await Device.cleanTemp();
 }
 
 final navigatorKey = GlobalKey<NavigatorState>();

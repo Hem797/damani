@@ -212,6 +212,33 @@ describe('الدالة كاملة', () => {
     assert.equal((await call({ action: 'download', name: 'a.png' }, token({ sub: 'bobUid' }))).statusCode, 200);
   });
 
+  test('الطلبات المرفوضة تنحسب بعد: إيميل ما تأكد أو جسم غلط ما يقدر يغرق الدالة', async () => {
+    const unverified = token({ sub: 'floodUid', email_verified: false });
+    const up = { action: 'upload', name: 'a.jpg', contentType: 'image/jpeg', size: 10 };
+    for (let i = 0; i < LIMITS.perMinute; i++) assert.equal((await call(up, unverified)).statusCode, 403);
+    assert.equal((await call(up, unverified)).statusCode, 429);
+    const bad = token({ sub: 'badUid' });
+    for (let i = 0; i < LIMITS.perMinute; i++) assert.equal((await call('{oops', bad)).statusCode, 400);
+    assert.equal((await call('{oops', bad)).statusCode, 429);
+  });
+
+  test('سقف الرفع ما ينحسب عليه اللي انرفض، والتنزيل يكمل بعد ما يخلص', async () => {
+    let n = NOW;
+    const hh = makeHandler({ env, now: () => n, credentials: creds });
+    const go = (body, tok = token()) => hh({ requestContext: { http: { method: 'POST' } }, headers: { authorization: `Bearer ${tok}` }, body: JSON.stringify(body) });
+    const up = { action: 'upload', name: 'a.jpg', contentType: 'image/jpeg', size: 10 };
+    for (let i = 0; i < 5; i++) assert.equal((await go(up, token({ email_verified: false }))).statusCode, 403);
+    n += 61_000; // دقيقة جديدة
+    for (let i = 0; i < LIMITS.uploadsPerDay; i++) {
+      n += 1001;
+      assert.equal((await go(up)).statusCode, 200, `رفع ${i}`);
+    }
+    n += 61_000; // الحد بالدقيقة فاضي، واللي باقي سقف اليوم
+    assert.equal((await go(up)).statusCode, 429);
+    assert.equal((await go({ action: 'download', name: 'a.jpg' })).statusCode, 200);
+    assert.equal((await go({ action: 'delete', name: 'a.jpg' })).statusCode, 200);
+  });
+
   test('إعدادات ناقصة توقف الدالة', () => {
     assert.throws(() => makeHandler({ env: { AWS_REGION: 'x' } }));
   });

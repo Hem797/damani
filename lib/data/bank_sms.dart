@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'models.dart' show safeDate;
 import 'text_clean.dart';
 
 /// مصروف يومي (من رسالة البنك أو يدوي). ما فيه رقم بطاقة ولا رصيد ولا نص الرسالة (القاعدة 13).
@@ -19,16 +20,22 @@ class Expense {
   static const maxAmount = 1000000.0;
   static const maxMerchant = 60;
 
+  /// لما ما ينعرف اسم المحل (القواعد ترفض الاسم الفاضي).
+  static const unknownMerchant = 'غير معروف';
+
   Map<String, dynamic> toJson() => {'id': id, 'amount': amount, 'merchant': merchant, 'category': category, 'date': date.toIso8601String(), 'source': source};
 
-  factory Expense.fromJson(Map<String, dynamic> j) => Expense(
-        id: j['id'] as String,
-        amount: (j['amount'] as num).toDouble(),
-        merchant: cleanText(j['merchant'] as String?, max: maxMerchant),
-        category: ExpenseCategory.valid(j['category'] as String?),
-        date: DateTime.parse(j['date'] as String),
-        source: j['source'] == 'manual' ? 'manual' : 'sms',
-      );
+  factory Expense.fromJson(Map<String, dynamic> j) {
+    final merchant = cleanShort(j['merchant'] as String?, max: maxMerchant);
+    return Expense(
+      id: j['id'] as String,
+      amount: (j['amount'] as num).toDouble(),
+      merchant: merchant.isEmpty ? unknownMerchant : merchant,
+      category: ExpenseCategory.valid(j['category'] as String?),
+      date: safeDate(DateTime.parse(j['date'] as String)),
+      source: j['source'] == 'manual' ? 'manual' : 'sms',
+    );
+  }
 
   Expense copyWith({double? amount, String? merchant, String? category, DateTime? date}) =>
       Expense(id: id, amount: amount ?? this.amount, merchant: merchant ?? this.merchant, category: category ?? this.category, date: date ?? this.date, source: source);
@@ -112,7 +119,7 @@ class BankSms {
   /// يطلع عملية الشراء من الرسالة، أو سبب التجاهل.
   static (BankPurchase?, SmsSkip?) parse(String raw, {DateTime? received}) {
     if (raw.length > maxLength * 4) return (null, SmsSkip.tooLong);
-    final text = toLatinDigits(raw.replaceAll(controlAndBidi, ' ')).replaceAll('\r', '\n').trim();
+    final text = squeeze(toLatinDigits(raw.replaceAll(controlAndBidi, ' '))).trim();
     final at = received ?? DateTime.now();
     if (_ignore.hasMatch(text)) return (null, SmsSkip.otpOrTransfer);
     if (!_purchase.hasMatch(text)) return (null, SmsSkip.notPurchase);
@@ -150,10 +157,10 @@ class BankSms {
       var s = m.group(1)!.replaceFirst(_merchantStop, '');
       s = s.replaceAll(RegExp(r'[*xX#]*\d{4,}'), ' '); // ما نحفظ أرقام بطاقات أو حسابات
       s = s.replaceAll(RegExp(r'^[\s:：\-–]+|[\s.:：\-–]+$'), '');
-      s = cleanText(s, max: Expense.maxMerchant);
+      s = cleanShort(s, max: Expense.maxMerchant);
       if (s.length >= 2 && RegExp(r'[A-Za-z؀-ۿ]').hasMatch(s) && !_purchase.hasMatch(s.toLowerCase()) && !RegExp(r'^(?:بطاقة|card|مدى|mada|visa|فيزا)', caseSensitive: false).hasMatch(s)) return s;
     }
-    return 'غير معروف';
+    return Expense.unknownMerchant;
   }
 
   /// التاريخ من الرسالة لو موجود (بأقرب تفسير لوقت وصولها)، وإلا وقت الوصول.
@@ -252,7 +259,7 @@ class ExpenseCategorizer {
     for (final e in history) {
       if (normalize(e.merchant) == m && (last == null || e.date.isAfter(last.date))) last = e;
     }
-    if (last != null && m != normalize('غير معروف')) return last.category;
+    if (last != null && m != normalize(Expense.unknownMerchant)) return last.category;
     for (final e in _rules.entries) {
       for (final w in e.value) {
         if (_has(m, w)) return e.key;

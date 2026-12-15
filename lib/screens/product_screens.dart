@@ -59,7 +59,8 @@ class ProductDetailsScreen extends StatelessWidget {
         ],
       ),
     );
-    if (v != null) store.update(p.copyWith(serial: cleanText(v, max: TextLimits.serial)));
+    final now = store.byId(p.id); // ممكن تغيّرت (من جوالك الثاني) والنافذة مفتوحة
+    if (v != null && now != null) store.update(now.copyWith(serial: cleanText(v, max: TextLimits.serial)));
   }
 
   @override
@@ -99,6 +100,11 @@ class ProductDetailsScreen extends StatelessWidget {
                 : p.reminders.isEmpty
                     ? 'الضمان ساري حتى ${fmtDate(p.ends)}.'
                     : 'الضمان ساري، وسنذكّرك قبل انتهائه بـ ${daysWord(p.reminders.reduce((a, b) => a > b ? a : b))}.';
+
+    void attach(Product Function(Product now) change) {
+      final now = store.byId(p.id); // ممكن تغيّرت (من جوالك الثاني) وهو يختار الصورة
+      if (now != null) store.update(change(now));
+    }
 
     Widget thumb(String label, String? path, bool receipt, ValueChanged<String> onAdd) => Expanded(
           child: Column(children: [
@@ -304,9 +310,9 @@ class ProductDetailsScreen extends StatelessWidget {
                     ]),
                     const SizedBox(height: 12),
                     Row(children: [
-                      thumb('صورة الفاتورة', p.invoiceImage, true, (x) => store.update(p.copyWith(invoiceImage: x))),
+                      thumb('صورة الفاتورة', p.invoiceImage, true, (x) => attach((now) => now.copyWith(invoiceImage: x))),
                       const SizedBox(width: 12),
-                      thumb('بطاقة الضمان', p.warrantyImage, false, (x) => store.update(p.copyWith(warrantyImage: x))),
+                      thumb('بطاقة الضمان', p.warrantyImage, false, (x) => attach((now) => now.copyWith(warrantyImage: x))),
                     ]),
                   ]),
                 ),

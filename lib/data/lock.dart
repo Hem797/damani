@@ -35,6 +35,19 @@ class AppLock {
 class LockGate extends StatefulWidget {
   const LockGate({super.key, required this.child});
   final Widget child;
+
+  /// كم يقعد التطبيق مفتوح وهو برا الواجهة قبل ما ينقفل.
+  static const grace = Duration(minutes: 1);
+
+  /// نقفل؟ [wall] من ساعة الجوال، و[mono] من عدّاد ما يتأثر بتغيير الساعة (بس يوقف لو نام الجوال).
+  /// لو أحد رجّع ساعة الجوال عشان يتخطى القفل، الثنين ما يتطابقون فنقفل.
+  @visibleForTesting
+  static bool shouldLock(Duration wall, Duration mono) => wall.isNegative || wall > grace || mono > grace || wall < mono - const Duration(seconds: 2);
+
+  /// ساعة الجوال (الاختبارات تغيّرها).
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   State<LockGate> createState() => _LockGateState();
 }
@@ -42,6 +55,7 @@ class LockGate extends StatefulWidget {
 class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   late bool _locked = store.biometric;
   DateTime? _hiddenAt;
+  final _away = Stopwatch();
   bool _asking = false;
 
   @override
@@ -68,17 +82,21 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
             AppLifecycleState.hidden ||
             AppLifecycleState.paused:
         if (_asking) return; // نافذة البصمة نفسها تخلي التطبيق inactive
-        _hiddenAt ??= DateTime.now();
+        if (_hiddenAt == null) {
+          _hiddenAt = LockGate.clock();
+          _away
+            ..reset()
+            ..start();
+        }
         if (!_covered) setState(() => _covered = true);
       case AppLifecycleState.resumed:
         if (_asking) return;
-        final away = _hiddenAt == null
-            ? Duration.zero
-            : DateTime.now().difference(_hiddenAt!);
+        final lock = _hiddenAt != null && LockGate.shouldLock(LockGate.clock().difference(_hiddenAt!), _away.elapsed);
         _hiddenAt = null;
+        _away.stop();
         setState(() {
           _covered = false;
-          if (away > const Duration(minutes: 1)) _locked = true;
+          if (lock) _locked = true;
         });
         if (_locked) _unlock();
       case AppLifecycleState.detached:

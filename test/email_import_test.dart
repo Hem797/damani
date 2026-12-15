@@ -61,6 +61,40 @@ void main() {
       expect(EmailInvoiceParser.storeOf('a@deals.noon.com'), 'نون');
     });
 
+    test('المرسل يكتب إيميل المتجر في خانة الاسم: ما ينقبل', () {
+      for (final from in ['"orders@noon.com" <x@evil.com>', 'orders@noon.com <x@evil.com>', '<a@noon.com> <x@evil.com>', 'a@noon.com, x@evil.com', 'x@evil.com a@noon.com', 'a@noon.com@evil.com', '<a@noon.com> x@evil.com']) {
+        expect(EmailInvoiceParser.storeOf(from), isNull, reason: from);
+      }
+      expect(EmailInvoiceParser.storeOf('"x@evil.com" <a@noon.com>'), 'نون');
+      expect(EmailInvoiceParser.storeOf(' a@noon.com '), 'نون');
+    });
+
+    test('نص إيموجي مكتوب كرمز HTML، وتاريخ خيالي: ما يوقفون التطبيق', () {
+      expect(EmailInvoiceParser.htmlToText('a&#55357;b&#57344;&#1114112;'), isNot(matches(RegExp('[\uD800-\uDFFF]'))));
+      final r = EmailInvoiceParser.parse(_m('a@noon.com', 'order', 'Grand Total: SAR 10', date: DateTime.utc(275760, 9, 13)))!;
+      expect(r.date.year, 2100);
+    });
+
+    test('إيميل مصمم يعلّق التطبيق (مسافات أو وسوم ناقصة بالآلاف): يخلص بسرعة', () {
+      String fill(String s) => s * (EmailInvoiceParser.maxBody ~/ s.length);
+      final bodies = {
+        for (final s in ['\u00A0', '\u3000', '\n\u00A0', '<br', '<', '<a', '<script>', '<style><head>', '<script', 'unsubscribe ', 'total ', 'order no ', '\nitem ', '1,', '&#']) ...{
+          'order $s': 'order total ${fill(s)}x',
+          'item $s': 'order SAR 5\nitem${fill(s)}x',
+        },
+      };
+      for (final b in bodies.entries) {
+        final sw = Stopwatch()..start();
+        EmailInvoiceParser.parse(_m('a@noon.com', 'order', b.value));
+        expect(sw.elapsedMilliseconds, lessThan(700), reason: b.key);
+      }
+    });
+
+    test('إيميل مقصوص داخل <style>: ما ينقرا كنص، و<header> مو <head>', () {
+      expect(EmailInvoiceParser.htmlToText('<b>Total</b><style>.x{color:red} p{'), 'Total');
+      expect(EmailInvoiceParser.htmlToText('<header>Order 12345</header><p>Total SAR 5</p>'), 'Order 12345 \nTotal SAR 5'.replaceAll(' \n', ' '));
+    });
+
     test('إيميلات تسويق أو بدون مبلغ تنتجاهل', () {
       expect(EmailInvoiceParser.parse(_m('a@noon.com', 'عروض الجمعة البيضاء!', 'خصم يصل 70% على 999 ر.س unsubscribe')), isNull);
       expect(EmailInvoiceParser.parse(_m('a@amazon.sa', 'Your order has shipped', 'Track your package')), isNull);

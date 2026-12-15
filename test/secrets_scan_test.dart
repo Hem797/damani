@@ -44,7 +44,7 @@ List<String> scanText(String path, String text) {
   final hits = <String>[];
   final lines = const LineSplitter().convert(text);
   for (final e in patterns.entries) {
-    if (e.key == 'Google API key' && googleKeyAllowedIn.contains(path)) continue;
+    if (e.key == 'Google API key' && googleKeyAllowedIn.contains(path.replaceFirst(RegExp(r'@[0-9a-f]{7}$'), ''))) continue; // في التاريخ المسار ينتهي برقم النسخة
     for (var i = 0; i < lines.length; i++) {
       if (e.value.hasMatch(lines[i])) hits.add('$path:${i + 1} (${e.key})');
     }
@@ -78,6 +78,11 @@ void main() {
     expect(forbiddenName.hasMatch('damani-upload.jks'), isTrue);
     expect(forbiddenName.hasMatch('android/app/google-services.json'), isTrue);
     expect(forbiddenName.hasMatch('lib/data/firebase_config.dart'), isFalse);
+    // مفتاح Firebase العام مسموح في ملفه بس (الحالي وفي التاريخ)، وأي ملف ثاني ينمسك
+    final google = samples['Google API key']!;
+    expect(scanText('lib/data/firebase_config.dart@002285a', google), isEmpty);
+    expect(scanText('lib/main.dart@002285a', google), hasLength(1));
+    expect(scanText('lib/data/firebase_config.dart@002285a', samples['AWS access key']!), hasLength(1));
   });
 
   test('ما فيه أسرار في ملفات المستودع', () {

@@ -13,6 +13,18 @@ DateTime get today {
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+/// أول وآخر سنة نقبلها من أي مصدر خارجي (رمز QR، إيميل، ملف نسخة، سحابة).
+const minYear = 2000, maxYear = 2100;
+
+/// يرجّع التاريخ لأقرب سنة معقولة. تاريخ خيالي (سنة 275760) كان يرمي خطأ في حساب نهاية الضمان،
+/// فتوقف الشاشة الرئيسية كل ما ينفتح التطبيق.
+DateTime safeDate(DateTime d) => d.year < minYear ? DateTime(minYear) : d.year > maxYear ? DateTime(maxYear) : d;
+
+/// أكبر مبلغ نخزّنه (نفس حد firestore.rules).
+const maxStoredAmount = 100000000.0;
+
+double _safePrice(num v) => v.isFinite && v >= 0 ? (v > maxStoredAmount ? maxStoredAmount : v.toDouble()) : 0;
+
 // ─────────────────────────────── تنسيق التواريخ بالعربي ───────────────────────────────
 
 const arMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -245,26 +257,32 @@ class Product {
         'fromQr': fromQr,
       };
 
-  factory Product.fromJson(Map<String, dynamic> j) => Product(
-        id: j['id'] as String,
-        // النصوص تنظّف هنا لأنها تجي من ملف نسخة احتياطية أو من السحابة (القاعدة 14)
-        name: cleanText(j['name'] as String, max: TextLimits.name),
-        store: cleanText(j['store'] as String, max: TextLimits.store),
-        category: cleanText(j['category'] as String, max: TextLimits.label),
-        price: (j['price'] as num).toDouble(),
-        vat: (j['vat'] as num?)?.toDouble(),
-        purchased: DateTime.parse(j['purchased'] as String),
-        addedAt: DateTime.parse(j['addedAt'] as String),
-        warrantyMonths: j['warrantyMonths'] as int,
-        returnDays: j['returnDays'] as int? ?? 0,
-        invoiceNo: cleanOptional(j['invoiceNo'] as String?, max: TextLimits.invoiceNo),
-        vatNo: cleanOptional(j['vatNo'] as String?, max: TextLimits.vatNo),
-        serial: cleanOptional(j['serial'] as String?, max: TextLimits.serial),
-        invoiceImage: j['invoiceImage'] as String?,
-        warrantyImage: j['warrantyImage'] as String?,
-        reminders: [for (final r in (j['reminders'] as List? ?? const [])) r as int],
-        fromQr: j['fromQr'] as bool? ?? false,
-      );
+  /// الباب الوحيد لأي فاتورة تجي من ملف نسخة احتياطية أو من السحابة أو من ذاكرة الجوال (القاعدة 14):
+  /// النصوص تنظّف، والتواريخ والأرقام ترجع لحدودها (نفس حدود firestore.rules)، عشان ولا قيمة توقف شاشة أو المزامنة.
+  factory Product.fromJson(Map<String, dynamic> j) {
+    final name = cleanText(j['name'] as String, max: TextLimits.name);
+    final price = _safePrice(j['price'] as num);
+    final vat = (j['vat'] as num?)?.toDouble();
+    return Product(
+      id: j['id'] as String,
+      name: name.isEmpty ? 'بدون اسم' : name, // القواعد ترفض الاسم الفاضي وترفض معه الدفعة كلها
+      store: cleanText(j['store'] as String, max: TextLimits.store),
+      category: cleanText(j['category'] as String, max: TextLimits.label),
+      price: price,
+      vat: vat != null && vat.isFinite && vat >= 0 && vat <= price ? vat : null,
+      purchased: safeDate(DateTime.parse(j['purchased'] as String)),
+      addedAt: safeDate(DateTime.parse(j['addedAt'] as String)),
+      warrantyMonths: (j['warrantyMonths'] as int).clamp(0, 600),
+      returnDays: (j['returnDays'] as int? ?? 0).clamp(0, 365),
+      invoiceNo: cleanOptional(j['invoiceNo'] as String?, max: TextLimits.invoiceNo),
+      vatNo: cleanOptional(j['vatNo'] as String?, max: TextLimits.vatNo),
+      serial: cleanOptional(j['serial'] as String?, max: TextLimits.serial),
+      invoiceImage: j['invoiceImage'] as String?,
+      warrantyImage: j['warrantyImage'] as String?,
+      reminders: [for (final r in (j['reminders'] as List? ?? const [])) (r as int).clamp(0, 365)],
+      fromQr: j['fromQr'] as bool? ?? false,
+    );
+  }
 }
 
 // ─────────────────────────────── طلب الضمان ───────────────────────────────
@@ -294,6 +312,7 @@ class Claim {
   String get number => 'DM-${createdAt.year % 100}${createdAt.month.toString().padLeft(2, '0')}-${id.length >= 4 ? id.substring(id.length - 4) : id}';
 
   Claim withStage(int s) => Claim(id: id, productId: productId, issue: issue, description: description, via: via, createdAt: createdAt, stage: s, images: images);
+  Claim withImages(List<String> l) => Claim(id: id, productId: productId, issue: issue, description: description, via: via, createdAt: createdAt, stage: stage, images: l);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -312,7 +331,7 @@ class Claim {
         issue: cleanText(j['issue'] as String, max: TextLimits.label),
         description: cleanMultiline(j['description'] as String, max: TextLimits.description),
         via: cleanText(j['via'] as String, max: TextLimits.label),
-        createdAt: DateTime.parse(j['createdAt'] as String),
+        createdAt: safeDate(DateTime.parse(j['createdAt'] as String)),
         stage: ((j['stage'] as int?) ?? 1).clamp(0, claimStages.length - 1),
         images: [for (final i in (j['images'] as List? ?? const [])) i as String],
       );

@@ -395,7 +395,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   DateTime get _ends => DateTime(_date.year, _date.month + _warrantyMonths, _date.day);
 
   Future<void> _pickDate() async {
-    final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2010), lastDate: DateTime.now());
+    // التاريخ من الرمز أو الإيميل ممكن يكون أقدم من 2010 أو بعد الحين بدقايق: التقويم ما يفتح لو البداية برا حدوده
+    final first = DateTime(2010), last = DateTime.now();
+    final d = await showDatePicker(context: context, initialDate: _date.isBefore(first) ? first : _date.isAfter(last) ? last : _date, firstDate: first, lastDate: last);
     if (d != null) setState(() => _date = DateTime(d.year, d.month, d.day, _date.hour, _date.minute));
   }
 

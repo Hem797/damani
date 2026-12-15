@@ -99,7 +99,9 @@ class DemoData {
       if (store.isEmpty || total == null || !total.isFinite || total <= 0 || total > maxAmount) return null;
       var vat = double.tryParse(out[5] ?? '');
       if (vat != null && (!vat.isFinite || vat < 0 || vat > total)) vat = null;
-      final time = DateTime.tryParse(out[3] ?? '')?.toLocal();
+      // تاريخ خيالي أو في المستقبل ما ناخذه: النموذج يفتح بتاريخ اليوم والمستخدم يعدّله
+      var time = DateTime.tryParse(out[3] ?? '')?.toLocal();
+      if (time != null && (time.year < minYear || time.isAfter(DateTime.now().add(const Duration(days: 1))))) time = null;
       return InvoiceDraft(store: store, vatNo: cleanOptional(out[2], max: TextLimits.vatNo), date: time, total: total, vat: vat, fromQr: true);
     } catch (_) {
       return null;

@@ -26,6 +26,8 @@ class MainActivity : FlutterFragmentActivity() {
     /// ضماني يقراه ويتحقق منه ويمسحه أول ما يفتح (lib/data/bank_sms.dart → BankInbox). ولا شي يطلع للنت من هنا.
     private fun saveSharedText(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        // فتح التطبيق من قائمة التطبيقات الأخيرة يعيد نفس المشاركة القديمة: ما نسجّل نفس الرسالة مرتين
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.take(MAX_LENGTH)
         intent.action = null
         if (text.isNullOrEmpty()) return

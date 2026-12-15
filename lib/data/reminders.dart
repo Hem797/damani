@@ -135,6 +135,18 @@ class Reminders {
     }
   }
 
+  /// عند الخروج أو حذف الحساب: كل التنبيهات المجدولة، واللي ظاهرة الحين في مركز الإشعارات (فيها أسماء منتجاته).
+  static Future<void> wipe() async {
+    _debounce?.cancel();
+    launchProductId = null;
+    if (!_ready) return;
+    try {
+      await _plugin.cancelAll();
+    } catch (e) {
+      debugPrint('Reminders.wipe failed: ${e.runtimeType}');
+    }
+  }
+
   static Future<void> _schedule(List<Product> products) async {
     if (!_ready) return;
     try {
@@ -149,15 +161,19 @@ class Reminders {
       );
       var id = 0;
       for (final (at, title, body, productId) in plan(products)) {
-        await _plugin.zonedSchedule(
-          id: id++,
-          scheduledDate: tz.TZDateTime.from(at, tz.local),
-          notificationDetails: details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          title: title,
-          body: body,
-          payload: productId,
-        );
+        try {
+          await _plugin.zonedSchedule(
+            id: id++,
+            scheduledDate: tz.TZDateTime.from(at, tz.local),
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            title: title,
+            body: body,
+            payload: productId,
+          );
+        } catch (e) {
+          debugPrint('Reminders.schedule one failed: ${e.runtimeType}'); // واحد فشل: الباقي ينجدول
+        }
       }
     } catch (e) {
       debugPrint('Reminders.schedule failed: ${e.runtimeType}');

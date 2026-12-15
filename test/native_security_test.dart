@@ -1,6 +1,7 @@
 // إعدادات الأمان في أندرويد وiOS (القاعدة 8 و12): تنفحص كنص عشان أي تعديل يكسرها يطيّح الاختبار.
 import 'dart:io';
 
+import 'package:damani/data/image_backup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const domains = ['root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'];
@@ -65,6 +66,16 @@ void main() {
       expect(activity, contains('setRecentsScreenshotEnabled(false)'));
     });
 
+    test('فتح التطبيق من القائمة الأخيرة ما يسجّل نفس رسالة البنك مرتين', () {
+      expect(read('android/app/src/main/kotlin/sa/edu/qu/damani/MainActivity.kt'), contains('Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return'));
+    });
+
+    test('Gradle ينفحص ببصمته قبل ما يشتغل (ملف مبدّل ينرفض)', () {
+      final w = read('android/gradle/wrapper/gradle-wrapper.properties');
+      expect(w, contains(r'distributionUrl=https\://services.gradle.org/'));
+      expect(w, matches(RegExp(r'^distributionSha256Sum=[0-9a-f]{64}$', multiLine: true)));
+    });
+
     test('تنبيهات الضمان ما تبيّن التفاصيل على شاشة القفل', () {
       expect(read('lib/data/reminders.dart'), contains('visibility: NotificationVisibility.private'));
     });
@@ -93,6 +104,19 @@ void main() {
         expect(m, isNotNull, reason: key);
         expect(RegExp('[\u0600-\u06FF]').hasMatch(m!.group(1)!), isTrue, reason: key);
       }
+    });
+
+    test('إفصاح الخصوصية (PrivacyInfo): داخل التطبيق، وفيه كل اللي نجمعه بس، وبدون تتبع', () {
+      final privacy = read('ios/Runner/PrivacyInfo.xcprivacy');
+      expect('PrivacyInfo.xcprivacy in Resources'.allMatches(read('ios/Runner.xcodeproj/project.pbxproj')).length, 2);
+      expect(privacy, matches(RegExp(r'<key>NSPrivacyTracking</key>\s*<false/>')));
+      expect(RegExp(r'<key>NSPrivacyCollectedDataTypeTracking</key>\s*<true/>').hasMatch(privacy), isFalse);
+      final types = RegExp(r'<key>NSPrivacyCollectedDataType</key>\s*<string>NSPrivacyCollectedDataType(\w+)</string>').allMatches(privacy).map((m) => m.group(1)).toSet();
+      expect(types, {
+        'Name', 'EmailAddress', 'UserID', 'PurchaseHistory', 'OtherFinancialInfo', 'OtherUserContent',
+        if (S3Config.configured) 'PhotosorVideos', // شغّلت نسخة الصور؟ الخطوة 9 في aws/README.md
+      });
+      expect('Amazon S3'.allMatches(read('PRIVACY.md')).length, S3Config.configured ? greaterThanOrEqualTo(2) : 0, reason: 'السياسة لازم تقول الصدق عن الصور (عربي وإنجليزي)');
     });
 
     test('ما فيه أذونات ما نحتاجها (الموقع والتتبع والميكروفون وجهات الاتصال)', () {

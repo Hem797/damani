@@ -25,7 +25,8 @@ String smsSkipText(SmsSkip s) => switch (s) {
 
 /// يقرا رسائل البنك اللي وصلت وهو مقفل (من «الاختصارات» أو المشاركة)، ويعلّم المستخدم.
 Future<void> checkBankInbox(BuildContext context) async {
-  if (!Premium.canUse(Feature.bankSms)) return;
+  // بدون دخول (شاشة الدخول مفتوحة): الرسايل تنتظر في الجوال، وما تنفتح شاشة المصاريف من الإشعار
+  if (!Premium.canUse(Feature.bankSms) || !store.loggedIn) return;
   final (added, _) = await store.processBankInbox();
   if (added == 0 || !context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -282,7 +283,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
   void _save() {
     setState(() => _tried = true);
     final v = _value;
-    final m = cleanText(_merchant.text, max: Expense.maxMerchant);
+    final m = cleanShort(_merchant.text, max: Expense.maxMerchant);
     if (v == null || m.isEmpty) return;
     final e = widget.expense;
     if (e == null) {
@@ -336,7 +337,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                   child: AppButton('حوّلها لفاتورة ضمان', kind: ButtonKind.outline, icon: Icons.verified_outlined, height: 46, onPressed: () {
                     final nav = Navigator.of(context);
                     nav.pop();
-                    nav.pushNamed(Routes.invoiceForm, arguments: InvoiceDraft(store: e.merchant == 'غير معروف' ? null : e.merchant, total: e.amount, date: e.date));
+                    nav.pushNamed(Routes.invoiceForm, arguments: InvoiceDraft(store: e.merchant == Expense.unknownMerchant ? null : e.merchant, total: e.amount, date: e.date));
                   }),
                 ),
                 const SizedBox(width: 8),

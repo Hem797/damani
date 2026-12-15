@@ -125,20 +125,30 @@ const hits = new Map();
 // uploadsPerDay = نفس سقف التطبيق (Limits.imageUploads): 300 × 5 ميقا = 1.5 قيقا باليوم كحد أقصى لكل حساب.
 export const LIMITS = { perMinute: 60, perDay: 1500, uploadsPerDay: 300 };
 
-export function rateLimited(uid, now = Date.now(), upload = false) {
+function windowOf(uid, now) {
   const h = hits.get(uid) ?? { minute: [], day: [], uploads: [] };
   h.minute = h.minute.filter((t) => now - t < 60_000);
   h.day = h.day.filter((t) => now - t < 86_400_000);
   h.uploads = h.uploads.filter((t) => now - t < 86_400_000);
-  if (h.minute.length >= LIMITS.perMinute || h.day.length >= LIMITS.perDay || (upload && h.uploads.length >= LIMITS.uploadsPerDay)) {
-    hits.set(uid, h);
-    return true;
-  }
-  h.minute.push(now);
-  h.day.push(now);
-  if (upload) h.uploads.push(now);
   hits.set(uid, h);
   if (hits.size > 5000) hits.delete(hits.keys().next().value);
+  return h;
+}
+
+/** حد كل الطلبات (بالدقيقة واليوم). يسجّل الطلب لو مسموح. */
+export function rateLimited(uid, now = Date.now()) {
+  const h = windowOf(uid, now);
+  if (h.minute.length >= LIMITS.perMinute || h.day.length >= LIMITS.perDay) return true;
+  h.minute.push(now);
+  h.day.push(now);
+  return false;
+}
+
+/** سقف الرفع باليوم (فوق الحد العام). */
+export function uploadLimited(uid, now = Date.now()) {
+  const h = windowOf(uid, now);
+  if (h.uploads.length >= LIMITS.uploadsPerDay) return true;
+  h.uploads.push(now);
   return false;
 }
 
@@ -201,12 +211,17 @@ export function makeHandler({ env = process.env, now = () => Date.now(), credent
       log({ level: 'warn', msg: 'auth_rejected', reason: e instanceof AuthError ? e.message : 'error' });
       return json(401, { error: 'unauthorized' });
     }
+    // كل طلب ينحسب أول ما نعرف صاحبه، حتى اللي بينرفض بعدين (جسم غلط أو إيميل ما تأكد) — وإلا يقدر يغرق الدالة ويكلّف
+    const limited = () => {
+      log({ level: 'warn', msg: 'rate_limited', user: short(uid) });
+      return json(429, { error: 'rate_limited' });
+    };
+    if (rateLimited(uid, now())) return limited();
     let req;
     try {
       const raw = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString('utf8') : event.body;
       req = parseRequest(raw);
     } catch (e) {
-      if (rateLimited(uid, now())) return json(429, { error: 'rate_limited' });
       log({ level: 'warn', msg: 'bad_request', reason: e instanceof BadRequest ? e.message : 'error', user: short(uid) });
       return json(400, { error: 'bad_request' });
     }
@@ -215,10 +230,7 @@ export function makeHandler({ env = process.env, now = () => Date.now(), credent
       log({ level: 'warn', msg: 'email_unverified', user: short(uid) });
       return json(403, { error: 'email_unverified' });
     }
-    if (rateLimited(uid, now(), req.action === 'upload')) {
-      log({ level: 'warn', msg: 'rate_limited', user: short(uid) });
-      return json(429, { error: 'rate_limited' });
-    }
+    if (req.action === 'upload' && uploadLimited(uid, now())) return limited();
     const key = `users/${uid}/images/${req.name}`;
     const c = creds();
     const date = new Date(now());

@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
+import 'image_backup.dart';
+import 'photo_clean.dart';
 
 /// معلومات التطبيق للدعم والخصوصية (نفسها اللي في صفحة المتجر).
 class AppInfo {
@@ -23,38 +25,89 @@ class Device {
 
   static final _picker = ImagePicker();
 
-  /// يختار صورة من الكاميرا أو المعرض ويحفظ نسخة داخل ملفات التطبيق.
+  /// يختار صورة من الكاميرا أو المعرض ويحفظ نسخة داخل ملفات التطبيق، بدون موقع التصوير ولا بيانات الجوال.
   static Future<String?> pickImage(ImageSource source) async {
     try {
-      final x = await _picker.pickImage(source: source, maxWidth: 1800, imageQuality: 82);
+      // requestFullMetadata: false = ما نطلب إذن كل الصور
+      final x = await _picker.pickImage(source: source, maxWidth: 1800, imageQuality: 82, requestFullMetadata: false);
       if (x == null) return null;
       if (kIsWeb) return x.path; // في المتصفح نستخدم الرابط المؤقت
-      final dir = await getApplicationDocumentsDirectory();
-      final folder = Directory('${dir.path}/attachments');
-      if (!folder.existsSync()) folder.createSync(recursive: true);
-      final ext = x.path.contains('.') ? x.path.split('.').last : 'jpg';
-      final dest = '${folder.path}/${DateTime.now().millisecondsSinceEpoch}.$ext';
-      await File(x.path).copy(dest);
+      final dest = await savePhoto(await x.readAsBytes());
+      await cleanTemp(); // منتقي الصور يخلي نسخته الأصلية (ومعها الموقع) في الملفات المؤقتة
       return dest;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Device.pickImage failed: ${e.runtimeType}');
       return null;
     }
   }
 
-  /// يمسح صور التطبيق وملفات النسخ الاحتياطية المؤقتة من الجوال (عند تسجيل الخروج أو حذف الحساب).
+  /// يحفظ الصورة في مجلد التطبيق بعد ما يشيل بياناتها المخفية. الاسم والنوع منا، مو من اسم الملف الأصلي.
+  @visibleForTesting
+  static Future<String> savePhoto(Uint8List bytes) async {
+    final dir = await ImageFiles.attachmentsDir();
+    final clean = PhotoClean.clean(bytes);
+    final dest = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.${PhotoClean.extensionOf(clean) ?? 'jpg'}';
+    await File(dest).writeAsBytes(clean, flush: true);
+    return dest;
+  }
+
+  /// يمسح صور مرفقة ما عاد لها استخدام. بس اللي داخل مجلد صور التطبيق.
+  static void deleteAttachments(Iterable<String> paths) {
+    if (kIsWeb) return;
+    for (final p in paths) {
+      if (!RegExp(r'/attachments/[^/]+$').hasMatch(p) || p.contains('..')) continue;
+      try {
+        final f = File(p);
+        if (f.existsSync()) f.deleteSync();
+      } catch (e) {
+        debugPrint('Device.deleteAttachments failed: ${e.runtimeType}');
+      }
+    }
+  }
+
+  /// أماكن الملفات المؤقتة الخاصة بالتطبيق: مجلد الكاش، ومعه tmp على الآيفون (منتقي الصور والملفات يكتبون فيه).
+  /// على غير الجوال ما نمسح شي: المجلد المؤقت هناك مشترك مع كل البرامج. (الاختبارات تبدله بمجلد لها)
+  @visibleForTesting
+  static Future<List<Directory>> Function() tempRoots = () async => kIsWeb || !(Platform.isAndroid || Platform.isIOS)
+      ? const []
+      : [
+          await getTemporaryDirectory(),
+          if (Platform.isIOS) Directory('${(await getApplicationDocumentsDirectory()).parent.path}/tmp'),
+        ];
+
+  /// ملف مؤقت فيه بيانات المستخدم؟ نسخة احتياطية أو صفحة بيع (damani-)، أو صورة، أو أي ملف نسخه منتقي الملفات.
+  static final _privateTemp = RegExp(r'(/damani-[^/]*|\.(jpe?g|png|heic|heif|webp|gif)|/(flutter_)?file_picker/.+)$', caseSensitive: false);
+
+  /// يمسح الملفات المؤقتة اللي فيها بيانات المستخدم. [all] = حتى الملف اللي انشارك قبل شوي
+  /// (التطبيق الثاني ممكن لسا يقراه، فما نمسحه إلا بعد ساعة أو عند الخروج).
+  static Future<void> cleanTemp({bool all = false}) async {
+    try {
+      final hourAgo = DateTime.now().subtract(const Duration(hours: 1));
+      for (final root in await tempRoots()) {
+        if (!root.existsSync()) continue;
+        for (final f in root.listSync(recursive: true, followLinks: false).whereType<File>()) {
+          if (!_privateTemp.hasMatch(f.path)) continue;
+          if (!all && f.path.contains('/share_plus/') && f.lastModifiedSync().isAfter(hourAgo)) continue;
+          try {
+            f.deleteSync();
+          } catch (_) {} // ملف مستخدم الحين: ينمسح المرة الجاية
+        }
+      }
+    } catch (e) {
+      debugPrint('Device.cleanTemp failed: ${e.runtimeType}');
+    }
+  }
+
+  /// يمسح صور التطبيق وكل الملفات المؤقتة اللي فيها بيانات المستخدم (عند تسجيل الخروج أو حذف الحساب).
   static Future<void> wipeLocalFiles() async {
     if (kIsWeb) return;
     try {
-      final docs = Directory('${(await getApplicationDocumentsDirectory()).path}/attachments');
-      if (docs.existsSync()) await docs.delete(recursive: true);
-      final tmp = await getTemporaryDirectory();
-      for (final f in tmp.listSync().whereType<File>()) {
-        final n = f.uri.pathSegments.last;
-        if (n.startsWith('damani-backup-') || n.startsWith('damani-sale-')) await f.delete();
-      }
+      final photos = await ImageFiles.attachmentsDir();
+      if (photos.existsSync()) await photos.delete(recursive: true);
     } catch (e) {
       debugPrint('Device.wipeLocalFiles failed: ${e.runtimeType}');
     }
+    await cleanTemp(all: true);
   }
 
   /// قائمة اختيار: الكاميرا أو المعرض.
@@ -137,7 +190,8 @@ class AttachmentImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget broken(_, __, ___) => Container(color: AppColors.bg, child: Icon(Icons.broken_image_outlined, color: AppColors.textTertiary));
-    if (kIsWeb || path.startsWith('http') || path.startsWith('blob:')) return Image.network(path, fit: fit, errorBuilder: broken);
+    // رابط نت في المتصفح بس: على الجوال الصورة ملف محلي دايمًا، وما نخلي مسار يخلي التطبيق يتصل بأي موقع
+    if (kIsWeb) return Image.network(path, fit: fit, errorBuilder: broken);
     return Image.file(File(path), fit: fit, errorBuilder: broken);
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -1178,12 +1180,13 @@ class ProfileTab extends StatelessWidget {
                 }
                 if (await AppLock.authenticate(v ? 'تأكيد تفعيل القفل' : 'تأكيد إيقاف القفل')) store.setBiometric(v);
               }),
-              _tile(Icons.backup_outlined, 'حفظ نسخة احتياطية', sub: 'فواتيرك وصورها في ملف واحد', onTap: () async {
+              _tile(Icons.backup_outlined, 'حفظ نسخة احتياطية', sub: 'فواتيرك ومصاريفك وصورها في ملف واحد', onTap: () async {
+                if (!await _confirm(context, 'حفظ نسخة احتياطية؟', 'الملف فيه كل فواتيرك ومصاريفك وصورها، وأي أحد يوصل له يقدر يقراه. احفظه في مكان خاص فيك، ولا ترسله لأحد.', 'حفظ')) return;
                 final ok = await Backup.export();
                 if (!ok && context.mounted) Device.toast(context, 'ما قدرنا نجهز النسخة، حاول مرة ثانية', icon: Icons.error_outline_rounded);
               }),
-              _tile(Icons.settings_backup_restore_rounded, 'استرجاع نسخة احتياطية', onTap: () async {
-                if (!await _confirm(context, 'استرجاع نسخة احتياطية؟', 'بنستبدل فواتيرك الحالية بالفواتير اللي في الملف.', 'اختيار الملف')) return;
+              _tile(Icons.settings_backup_restore_rounded, 'استرجاع نسخة احتياطية', last: store.ownerUid != null, onTap: () async {
+                if (!await _confirm(context, 'استرجاع نسخة احتياطية؟', cloud.signedIn ? 'بنستبدل فواتيرك ومصاريفك الحالية (هنا وفي حسابك) باللي في الملف.' : 'بنستبدل فواتيرك ومصاريفك الحالية باللي في الملف.', 'اختيار الملف')) return;
                 try {
                   final n = await Backup.import();
                   if (n != null && context.mounted) Device.toast(context, 'تم استرجاع ${n == 1 ? 'فاتورة واحدة' : '$n فاتورة'}');
@@ -1191,9 +1194,11 @@ class ProfileTab extends StatelessWidget {
                   if (context.mounted) Device.toast(context, e.message, icon: Icons.error_outline_rounded);
                 }
               }),
-              _tile(Icons.restart_alt_rounded, 'استرجاع البيانات التجريبية', tone: Tone.gold, last: true, onTap: () async {
-                if (await _confirm(context, 'استرجاع البيانات التجريبية؟', 'بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'استرجاع')) store.resetDemo();
-              }),
+              // لمن بدون حساب بس: مع حساب كانت تحذف فواتيره الحقيقية من السحابة
+              if (store.ownerUid == null)
+                _tile(Icons.restart_alt_rounded, 'استرجاع البيانات التجريبية', tone: Tone.gold, last: true, onTap: () async {
+                  if (await _confirm(context, 'استرجاع البيانات التجريبية؟', 'بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'استرجاع', danger: true)) store.resetDemo();
+                }),
             ]),
             _group('التفضيلات', [
               _tile(Icons.notifications_none_rounded, 'التنبيهات', tone: Tone.gold, sub: Reminders.supported ? 'تذكير قبل انتهاء الضمان ومهلة الاسترجاع' : null, value: reminders == 1 ? 'منتج واحد' : '$reminders منتج', onTap: () {
@@ -1225,14 +1230,21 @@ class ProfileTab extends StatelessWidget {
                     children: [Text('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', style: AppText.caption.copyWith(height: 1.7))],
                   )),
               _tile(Icons.delete_outline_rounded, 'حذف كل الفواتير', danger: true, onTap: () async {
-                if (await _confirm(context, 'حذف كل الفواتير؟', cloud.signedIn ? 'بتنحذف كل الفواتير وطلبات الضمان من جوالك ومن حسابك في السحابة، وما تقدر ترجعها.' : 'بتنحذف كل الفواتير وطلبات الضمان من جهازك، وما تقدر ترجعها.', 'حذف', danger: true)) store.clearAll();
+                if (await _confirm(context, 'حذف كل الفواتير؟', cloud.signedIn ? 'بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جوالك ومن حسابك في السحابة، وما تقدر ترجعها.' : 'بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جهازك، وما تقدر ترجعها.', 'حذف', danger: true)) store.clearAll();
               }),
               if (cloud.signedIn)
                 _tile(Icons.person_remove_outlined, 'حذف الحساب', danger: true, onTap: () => _deleteAccount(context)),
               _tile(Icons.logout_rounded, 'تسجيل الخروج', danger: true, last: true, onTap: () async {
-                if (cloud.signedIn) {
+                // بيانات حساب (حتى لو جلسته انتهت لحالها): تنمسح من الجوال، وإلا يشوفها اللي يدخل بعده «بدون حساب»
+                if (cloud.signedIn || store.ownerUid != null) {
                   if (!await _confirm(context, 'تسجيل الخروج؟', 'فواتيرك محفوظة في حسابك وبتنمسح من هذا الجوال، وترجع لما تسجّل دخول. الصور ما تنحفظ في السحابة، فاحفظ نسخة احتياطية إذا تبيها.', 'خروج', danger: true)) return;
-                  await cloud.signOut();
+                  if (!context.mounted) return;
+                  // لو فيه تعديل ما وصل للحساب (النت مقطوع) نقول له قبل ما يضيع
+                  if (cloud.unsaved) await _wait(context, 'نحفظ آخر تعديلاتك في حسابك...', cloud.flush);
+                  if (cloud.unsaved) {
+                    if (!context.mounted || !await _confirm(context, 'فيه تعديلات ما وصلت لحسابك', 'لو طلعت الحين بتضيع آخر تعديلاتك وما ترجع. الأحسن تنتظر لين يرجع النت، أو تحفظ نسخة احتياطية.', 'اطلع وضيّعها', danger: true)) return;
+                  }
+                  await cloud.signOut(force: true);
                   await store.wipeDevice();
                 }
                 store.logout();
@@ -1245,6 +1257,28 @@ class ProfileTab extends StatelessWidget {
     );
   }
 
+  /// يغطي الشاشة لين يخلص [job]، عشان ما ينضغط شي وإحنا نحذف أو نطلع.
+  Future<void> _wait(BuildContext context, String text, Future<void> Function() job) async {
+    final nav = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: AppColors.surface,
+          content: Row(children: [const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3)), const SizedBox(width: 16), Expanded(child: Text(text, style: AppText.body))]),
+        ),
+      ),
+    );
+    unawaited(nav.push(route));
+    try {
+      await job();
+    } finally {
+      if (route.isActive) nav.removeRoute(route);
+    }
+  }
+
   Future<void> _deleteAccount(BuildContext context) async {
     final c = TextEditingController();
     final password = await showDialog<String>(
@@ -1255,7 +1289,7 @@ class ProfileTab extends StatelessWidget {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('بنحذف حسابك وكل فواتيرك من السحابة ومن هذا الجوال، وما تقدر ترجعها. اكتب كلمة المرور للتأكيد:', style: AppText.body.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 12),
-          TextField(controller: c, obscureText: true, autofocus: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(hintText: 'كلمة المرور')),
+          TextField(controller: c, obscureText: true, autofocus: true, autocorrect: false, enableSuggestions: false, textDirection: TextDirection.ltr, decoration: const InputDecoration(hintText: 'كلمة المرور')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء', style: AppText.title.copyWith(color: AppColors.textSecondary))),
@@ -1265,8 +1299,10 @@ class ProfileTab extends StatelessWidget {
     );
     if (password == null || password.isEmpty || !context.mounted) return;
     try {
-      await Cloud.instance.deleteAccount(password);
-      await store.wipeDevice();
+      await _wait(context, 'نحذف حسابك وبياناتك...', () async {
+        await Cloud.instance.deleteAccount(password);
+        await store.wipeDevice();
+      });
       store.logout();
       if (context.mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
     } catch (e) {

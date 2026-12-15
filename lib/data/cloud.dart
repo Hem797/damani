@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'dart:io';
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_config.dart';
 import 'image_backup.dart';
+import 'photo_clean.dart';
 import 'premium.dart';
 import 'rate_limit.dart';
 import 'store.dart';
@@ -40,14 +40,32 @@ class Cloud extends ChangeNotifier {
   /// أقصى انتظار لرد السيرفر قبل ما نعتبر النت مقطوع (الكتابة تبقى في الطابور وتكمل لحالها لو رجع).
   static const serverTimeout = Duration(seconds: 12);
 
+  /// أقصى انتظار لتنزيل بيانات الحساب (ممكن تكون مئات الفواتير على نت ضعيف).
+  static const pullTimeout = Duration(seconds: 60);
+
+  /// أقصى وقت نخلي المستخدم ينتظر عند الحفظ أو الخروج (المزامنة تكمل وراه).
+  static const userWait = Duration(seconds: 15);
+
   /// انتظار متزايد بين المحاولات لما يفشل الرفع (ما نغرق السيرفر لو النت مقطوع أو فيه ضغط).
   static const retryDelays = [Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30), Duration(minutes: 1), Duration(minutes: 2), Duration(minutes: 5)];
 
-  /// آخر نسخة وصلت للسحابة (رقم العنصر ← محتواه) عشان نرفع اللي تغيّر بس.
-  Map<String, String> _sentProducts = {};
-  Map<String, String> _sentClaims = {};
-  Map<String, String> _sentExpenses = {};
-  String? _sentName;
+  /// آخر نسخة أكّدها السيرفر (المفتاح ← المحتوى) عشان نرفع اللي تغيّر بس.
+  /// المفتاح نفس [AppStore.touched]: 'p:رقم' فاتورة، 'c:رقم' طلب، 'e:رقم' مصروف، و'n' الاسم.
+  Map<String, String> _sent = {};
+  static const _cols = {'p': 'products', 'c': 'claims', 'e': 'expenses'};
+
+  /// نزّلنا نسخة الحساب في هذي الجلسة؟ قبلها ما نرفع ولا نحذف شي: ما نعرف وش تغيّر في السحابة.
+  bool _pulledOnce = false;
+
+  /// نطلع من الحساب أو نحذفه الحين: ولا مزامنة تبدأ.
+  bool _closing = false;
+
+  /// يزيد مع كل خروج أو تبديل حساب. أي مزامنة بدأت قبله توقف أول ما ترجع من النت، عشان بيانات الحساب
+  /// القديم ما تنكتب على الجوال بعد ما مسحناه، ولا تختلط مع الحساب الجاي.
+  int _epoch = 0;
+
+  /// نكتب في store من السحابة الحين (مو تعديل من المستخدم).
+  bool _applying = false;
 
   bool syncing = false;
   DateTime? lastSync;
@@ -59,6 +77,15 @@ class Cloud extends ChangeNotifier {
   /// أسماء الصور الموجودة في السحابة (رفعها هذا الجوال أو استرجعها).
   Set<String> _uploaded = {};
 
+  /// صور بدأنا نرفعها وما وصلنا تأكيد. لو النت انقطع بعد ما وصلت، لازم تنحذف مع فاتورتها أو مع الحساب.
+  Set<String> _started = {};
+
+  /// صور حذفناها من السحابة واسمها باقي في فاتورتها (حذف حساب ما كمل): لو كمّل المستخدم بحسابه ترتفع من جديد.
+  Set<String> _gone = {};
+
+  /// أسماء صور في مستندات ما قدرنا نقراها: ما نحذف صورها.
+  final Set<String> _heldRefs = {};
+
   /// اسم الصورة في السحابة لكل فاتورة: 'p:{id}:invoice' أو 'p:{id}:warranty' ← الاسم.
   final Map<String, String> _refs = {};
 
@@ -69,7 +96,7 @@ class Cloud extends ChangeNotifier {
   final Set<String> _restoring = {};
   String? _imageStateUid;
   bool _imagesBusy = false;
-  bool _pulledOnce = false;
+  Future<void> _imageWork = Future.value();
   Timer? _imageRetry;
   int _imageFailures = 0;
 
@@ -90,6 +117,7 @@ class Cloud extends ChangeNotifier {
   bool get enabled => _auth != null;
   User? get user => _auth?.currentUser;
   bool get signedIn => user != null;
+  bool get _open => signedIn && !_closing;
 
   /// الإيميل متأكد منه؟ (ضغط الرابط اللي وصله عند التسجيل). نسخة الصور تنتظره:
   /// سيرفر الصور يرفض الرفع بدونه، عشان حساب بإيميل وهمي ما يعبي التخزين ويكلّف.
@@ -123,10 +151,22 @@ class Cloud extends ChangeNotifier {
       await Firebase.initializeApp(options: options);
       // بدون نسخة Firestore على قرص الجوال: التطبيق عنده نسخته (store)، وكذا ما يبقى شي بعد الخروج.
       FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
+      await dropGhostSession(FirebaseAuth.instance);
       attach(FirebaseAuth.instance, FirebaseFirestore.instance, images: ImageFiles.cloudEnabled ? S3ImageStorage(endpoint: Uri.parse(S3Config.endpoint), idToken: () async => FirebaseAuth.instance.currentUser?.getIdToken()) : null);
     } catch (e) {
       debugPrint('Cloud.init failed: ${e.runtimeType}');
     }
+  }
+
+  /// الآيفون يحتفظ بجلسة الدخول (Keychain) حتى لو انحذف التطبيق. أول ما ينزل من جديد كانت تكمل لحالها،
+  /// وتنزل فواتير الحساب القديم على جوال ما سجّل فيه أحد دخول (مثل جوال انباع أو انعطى لأحد).
+  /// الجلسة تكمل بس لو التطبيق نفسه يذكر إن هذا الحساب هو اللي مسجّل دخوله.
+  @visibleForTesting
+  static Future<void> dropGhostSession(FirebaseAuth auth) async {
+    final uid = auth.currentUser?.uid;
+    if (uid == null) return;
+    if (!store.ownsSession(uid)) return auth.signOut();
+    if (store.ownerUid == null) store.setOwner(uid); // من نسخة قديمة ما كانت تسجّل صاحب البيانات
   }
 
   /// يربط الخدمات (منفصلة عشان الاختبارات تمرر نسخ وهمية).
@@ -135,7 +175,7 @@ class Cloud extends ChangeNotifier {
     _auth = auth;
     _db = db;
     _images = images;
-    _clearImageState();
+    _forget();
     store.removeListener(_onStoreChange);
     store.addListener(_onStoreChange);
     _authSub?.cancel();
@@ -165,7 +205,7 @@ class Cloud extends ChangeNotifier {
       cred = await retryNetwork(() => auth.signInWithEmailAndPassword(email: email.trim(), password: password));
     }
     try {
-      await cred.user?.updateDisplayName(cleanText(name, max: TextLimits.name));
+      await cred.user?.updateDisplayName(cleanShort(name, max: TextLimits.name));
       await cred.user?.sendEmailVerification();
     } catch (_) {}
     await _afterSignIn(name: name);
@@ -195,52 +235,121 @@ class Cloud extends ChangeNotifier {
     }
   }
 
-  Future<void> signOut() async {
-    await flush();
+  /// يطلع من الحساب. [force] = بدون محاولة رفع أخيرة (الشاشة حاولت قبلها وسألت المستخدم).
+  Future<void> signOut({bool force = false}) async {
+    if (!force) await flush();
+    await _close(() async => _auth?.signOut());
+  }
+
+  /// يوقف كل مزامنة شغّالة أو مجدولة، يشغّل [job]، وبعده ينسى كل اللي يعرفه عن الحساب.
+  Future<void> _close(Future<void> Function() job) async {
+    _closing = true;
+    _epoch++;
+    _debounce?.cancel();
+    _retry?.cancel();
+    _imageRetry?.cancel();
+    try {
+      await job();
+    } finally {
+      _forget();
+      _closing = false;
+      _set(syncing: false);
+    }
+  }
+
+  void _forget() {
+    _epoch++;
+    _chain = Future.value(true); // الدخول الجاي ما ينتظر طلب معلّق من الجلسة القديمة
+    _debounce?.cancel();
     _retry?.cancel();
     _failures = 0;
-    _clearImageState();
-    await _auth?.signOut();
-    _sentProducts = {};
-    _sentClaims = {};
-    _sentExpenses = {};
-    _sentName = null;
+    _sent = {};
+    _pulledOnce = false;
     lastSync = null;
-    notifyListeners();
+    lastError = null;
+    _clearImageState();
   }
 
   /// يحذف الحساب وكل بياناته من السحابة (يطلب كلمة المرور للتأكيد).
+  ///
+  /// الترتيب مهم: نقرا المستندات، نحذف الصور، وبعدها المستندات، وآخر شي الحساب نفسه. أي خطوة تفشل توقف الباقي
+  /// وتوصل للمستخدم، والحساب باقي فيقدر يعيد. قبل، صورة ما انحذفت كانت تنتخطى بصمت وتبقى في السحابة للأبد.
   Future<void> deleteAccount(String password) async {
     final u = user;
     if (u == null) return;
-    await u.reauthenticateWithCredential(EmailAuthProvider.credential(email: u.email ?? '', password: password));
-    final doc = _db!.collection('users').doc(u.uid);
-    final images = <String>{..._uploaded, ..._refs.values, for (final l in _claimRefs.values) ...l};
-    for (final name in const ['products', 'claims', 'expenses']) {
-      final snap = await doc.collection(name).get();
-      for (final d in snap.docs) {
-        images.addAll(_refsIn(d.data()));
-      }
-      await _commit([for (final d in snap.docs) (b) => b.delete(d.reference)]);
+    if (_closing) throw StateError('closing');
+    Limits.signIn.hit(); // جوال مفتوح بيد أحد ثاني: ما يقدر يخمّن كلمة المرور من هنا
+    await retryNetwork(() => u.reauthenticateWithCredential(EmailAuthProvider.credential(email: u.email ?? '', password: password)));
+    Limits.signIn.reset();
+    // اللي بدأ يرتفع قبل لازم يخلص أول: كتابة توصل بعد الحذف تبقى في السحابة بدون صاحب
+    final running = Future.wait<Object?>([_chain, _imageWork]);
+    try {
+      await _close(() async {
+        await running.timeout(userWait);
+        await _loadImageState();
+        final doc = _db!.collection('users').doc(u.uid);
+        final refs = <DocumentReference<Object?>>[];
+        final images = <String>{..._uploaded, ..._started, ..._refs.values, for (final l in _claimRefs.values) ...l};
+        for (final name in _cols.values) {
+          final snap = await doc.collection(name).get(const GetOptions(source: Source.server)).timeout(pullTimeout);
+          for (final d in snap.docs) {
+            refs.add(d.reference);
+            images.addAll(_refsIn(d.data()));
+          }
+        }
+        await _deleteImages(u.uid, images);
+        // لو ما كمل الحذف والحساب باقي: اللي على الجوال يرتفع من جديد، وما ينحسب «انحذف من جوال ثاني»
+        store.setSynced(false);
+        for (var i = 0; i < refs.length; i += _batchMax) {
+          final batch = _db!.batch();
+          refs.skip(i).take(_batchMax).forEach(batch.delete);
+          await batch.commit().timeout(serverTimeout);
+        }
+        await doc.delete().timeout(serverTimeout);
+        await u.delete().timeout(serverTimeout);
+        await (await SharedPreferences.getInstance()).remove(_imageStateKey(u.uid));
+        await _auth?.signOut();
+      });
+    } catch (e) {
+      debugPrint('Cloud.deleteAccount failed: ${e is FirebaseException ? e.code : e.runtimeType}');
+      if (signedIn) _scheduleRetry(); // الحساب باقي: نرجع نزامن، واللي انحذف من المستندات يرتفع من الجوال
+      if (e is TimeoutException || (e is FirebaseException && e is! FirebaseAuthException)) throw FirebaseAuthException(code: 'network-request-failed');
+      rethrow;
     }
-    // صور الحساب في Storage تنحذف بعد (لو وحدة فشلت نكمل: ما نخلي الحذف يوقف)
-    for (final name in images) {
-      try {
-        await _images?.delete(_imagePath(u.uid, name));
-      } catch (e) {
-        debugPrint('Cloud.deleteAccount image failed: ${e.runtimeType}');
+  }
+
+  /// لما يقول سيرفر الصور «طلبات كثيرة» (60 بالدقيقة) ننتظر ونكمل.
+  @visibleForTesting
+  static Duration rateWait = const Duration(seconds: 15);
+
+  Future<void> _deleteImages(String uid, Set<String> names) async {
+    final storage = _images;
+    if (storage == null || names.isEmpty) return;
+    try {
+      for (final name in names) {
+        for (var i = 0;; i++) {
+          try {
+            await storage.delete(_imagePath(uid, name)).timeout(const Duration(seconds: 30));
+            _uploaded.remove(name);
+            _started.remove(name);
+            _gone.add(name);
+            break;
+          } on ImageStorageException catch (e) {
+            if (e.code == 'object-not-found') break;
+            if (e.unavailable) {
+              // سيرفر الصور نفسه مقفل أو يرفض: حق المستخدم إن حسابه ينحذف، وصوره تنمسح يدويًا (aws/README.md)
+              debugPrint('Cloud.deleteImages unavailable: ${e.code}');
+              return;
+            }
+            if (e.code != 'rate-limited') throw FirebaseAuthException(code: 'network-request-failed');
+            if (i >= 8) throw FirebaseAuthException(code: 'too-many-requests');
+            await Future<void>.delayed(rateWait);
+          }
+        }
       }
+    } finally {
+      await _saveImageState(); // لو وقفنا بالنص: نذكر وش انحذف
     }
-    await (await SharedPreferences.getInstance()).remove(_imageStateKey(u.uid));
-    _clearImageState();
-    await doc.delete();
-    await u.delete();
-    await _auth?.signOut();
-    _sentProducts = {};
-    _sentClaims = {};
-    _sentExpenses = {};
-    _sentName = null;
-    notifyListeners();
   }
 
   FirebaseAuth _need() {
@@ -253,12 +362,13 @@ class Cloud extends ChangeNotifier {
     final u = user!;
     // البيانات اللي على الجوال لحساب ثاني (مثلًا الجلسة انتهت بدون «تسجيل خروج»): ما تندمج في هذا الحساب.
     if (store.ownerUid != null && store.ownerUid != u.uid) {
-      await store.wipeDevice();
-      _sentProducts = {};
-      _sentClaims = {};
-      _sentExpenses = {};
-      _sentName = null;
-      _clearImageState();
+      _applying = true;
+      try {
+        await store.wipeDevice();
+      } finally {
+        _applying = false;
+      }
+      _forget();
     }
     store.setOwner(u.uid);
     store.login(email: u.email ?? '', name: name ?? u.displayName);
@@ -269,86 +379,119 @@ class Cloud extends ChangeNotifier {
 
   DocumentReference<Map<String, dynamic>> get _me => _db!.collection('users').doc(user!.uid);
 
+  /// كل المزامنة بالدور (وحدة بالمرة): ما ترتفع نفس البيانات مرتين، ولا يتداخل التنزيل مع الرفع.
+  Future<bool> _enqueue(Future<bool> Function() job) => _chain = _chain.then((_) => job(), onError: (_) => job());
+
   /// يجيب بيانات الحساب ويدمجها مع اللي على الجوال، ويرفع الناقص.
-  Future<void> pull() async {
-    if (!signedIn) return;
+  Future<void> pull() => _enqueue(_pullOnce);
+
+  /// رفع التعديلات. لو ما نزّلنا نسخة الحساب للحين (مثلًا التطبيق انفتح بدون نت) ننزّلها ونندمج معها أول:
+  /// قبل، كان يرفع كل اللي على الجوال فوق تعديلات جوالك الثاني.
+  Future<bool> _push() => _enqueue(() => _pulledOnce ? _pushOnce() : _pullOnce());
+
+  Future<bool> _pullOnce() async {
+    if (!_open) return false;
+    final epoch = _epoch;
+    bool stale() => epoch != _epoch; // طلع من الحساب وإحنا ننتظر النت: ما نكتب شي
     _set(syncing: true);
     try {
       // التوكن (JWT) عمره ساعة ويتجدد لحاله؛ هنا نجدده من السيرفر غصب عشان نعرف لو الحساب انحذف أو انوقف.
-      if (!await _sessionValid()) return;
+      if (!await _sessionValid() || stale()) return false;
       await _loadImageState();
-      final results = await Future.wait([_me.get(), _me.collection('products').get(), _me.collection('claims').get(), _me.collection('expenses').get()]);
-      final profile = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data();
-      // اللي يجي من السحابة ما نثق فيه كمسارات ملفات: الحقول هذي تنشال لو موجودة
-      final remoteP = {for (final d in (results[1] as QuerySnapshot<Map<String, dynamic>>).docs) if (validId(d.id)) d.id: _cleanRefs(toCloud(d.data()))};
-      final remoteC = {for (final d in (results[2] as QuerySnapshot<Map<String, dynamic>>).docs) if (validId(d.id)) d.id: _cleanRefs(toCloud(d.data()))};
-      final remoteE = {
-        for (final d in (results[3] as QuerySnapshot<Map<String, dynamic>>).docs)
-          if (validId(d.id) && _expenseOk(d.data())) d.id: toCloud(d.data()),
-      };
+      if (stale()) return false;
+      // من السيرفر بس: على نت ضعيف ممكن Firestore يرجّع قائمة فاضية من ذاكرته، فنحسب إن الحساب فاضي
+      const server = GetOptions(source: Source.server);
+      final me = _me;
+      final results = await Future.wait<Object>([me.get(server), for (final c in _cols.values) me.collection(c).get(server)]).timeout(pullTimeout);
+      if (stale()) return false;
 
-      final remoteName = profile?['name'];
-      if (remoteName is String && remoteName.isNotEmpty) store.setName(remoteName);
-
-      if (store.isDemo) {
-        // البيانات التجريبية ما ترتفع للسحابة: إذا الحساب فيه بيانات نعرضها بدالها
-        if (remoteP.isNotEmpty || remoteC.isNotEmpty || remoteE.isNotEmpty) {
-          _rememberRemoteImages(remoteP, remoteC, const {}, const {});
-          store.replaceAll(remoteP.values, remoteC.values, remoteE.values);
+      final unread = <String>{}; // موجودة في السحابة بس ما قدرنا نقراها
+      Map<String, Map<String, dynamic>> docs(int i, bool Function(Map<String, dynamic>) ok) {
+        final out = <String, Map<String, dynamic>>{};
+        for (final d in (results[i] as QuerySnapshot<Map<String, dynamic>>).docs) {
+          // اللي يجي من السحابة ما نثق فيه: مسارات الملفات تنشال، والمستند الخربان ينتخطى لحاله (قبل، واحد كان يوقف الكل)
+          final j = _cleanRefs(toCloud(d.data()));
+          if (validId(d.id) && j['id'] == d.id && ok(j)) {
+            out[d.id] = j;
+          } else {
+            _heldRefs.addAll(_refsIn(j));
+            unread.add('${_cols.keys.elementAt(i - 1)}:${d.id}');
+            debugPrint('Cloud.pull: skipped a bad document');
+          }
         }
-        _sentProducts = _snapshot(store.backupData()['products'] as List);
-        _sentClaims = _snapshot(store.backupData()['claims'] as List);
-        _sentExpenses = _snapshot(store.backupData()['expenses'] as List);
-        _sentName = store.userName;
-      } else {
-        // دمج: اللي في السحابة يغلب عند التشابه، واللي على الجوال بس يرتفع.
-        // مسارات الصور ما تنحفظ في السحابة (مكانها على هذا الجوال بس)، فنرجّعها من النسخة اللي على الجوال.
-        final local = store.backupData();
-        final localP = {for (final j in local['products'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
-        final localC = {for (final j in local['claims'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
-        final localE = {for (final j in local['expenses'] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
-        Map<String, dynamic> withPaths(Map<String, dynamic> remote, Map<String, dynamic>? mine, List<String> keys) =>
-            {...remote, for (final k in keys) k: mine?[k]};
-        final mergedP = {
-          ...localP,
-          for (final e in remoteP.entries) e.key: withPaths(e.value, localP[e.key], const ['invoiceImage', 'warrantyImage']),
-        };
-        final mergedC = {
-          ...localC,
-          for (final e in remoteC.entries) e.key: {...e.value, 'images': localC[e.key]?['images'] ?? const []},
-        };
-        _sentProducts = {for (final e in remoteP.entries) e.key: _enc(e.value)};
-        _sentClaims = {for (final e in remoteC.entries) e.key: _enc(e.value)};
-        _sentExpenses = {for (final e in remoteE.entries) e.key: _enc(e.value)};
-        _sentName = remoteName is String ? remoteName : null;
-        _rememberRemoteImages(remoteP, remoteC, localP, localC);
-        store.replaceAll(mergedP.values, mergedC.values, {...localE, ...remoteE}.values);
-        await _pushOnce();
+        return out;
       }
-      lastSync = DateTime.now();
-      lastError = null;
+
+      final remoteP = docs(1, _productOk), remoteC = docs(2, _claimOk), remoteE = docs(3, _expenseOk);
+      final remoteName = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data()?['name'];
+      final touched = store.touched;
+      _applying = true;
+      try {
+        if (remoteName is String && remoteName.isNotEmpty && !touched.contains('n')) store.setName(remoteName, fromCloud: true);
+        if (store.isDemo) {
+          // البيانات التجريبية ما ترتفع للسحابة: إذا الحساب فيه بيانات نعرضها بدالها
+          if (remoteP.isNotEmpty || remoteC.isNotEmpty || remoteE.isNotEmpty) {
+            _rememberRemoteImages(remoteP, remoteC, const {}, const {});
+            store.replaceAll(remoteP.values, remoteC.values, remoteE.values);
+          }
+          _sent = _now();
+        } else {
+          // دمج: اللي في السحابة يغلب، واللي على الجوال بس يرتفع. إلا اللي عدّله المستخدم هنا وما وصل للسحابة
+          // (نسخته تبقى)، واللي حذفه هنا وما وصل حذفه (ما يرجع).
+          // مسارات الصور ما تنحفظ في السحابة (مكانها على هذا الجوال بس)، فنرجّعها من النسخة اللي على الجوال.
+          // واللي السيرفر كان مأكّده وما عاد عنده = انحذف من جوالك الثاني، فينحذف هنا بعد (قبل، كان يرجع يرتفع من هنا).
+          final confirmed = store.synced ? _now().keys.toSet() : const <String>{};
+          bool deletedElsewhere(String key) => confirmed.contains(key) && !touched.contains(key) && !unread.contains(key);
+          final local = store.backupData();
+          Map<String, Map<String, dynamic>> here(String col) => {for (final j in local[col] as List) (j as Map)['id'] as String: j.cast<String, dynamic>()};
+          Map<String, Map<String, dynamic>> merge(String k, Map<String, Map<String, dynamic>> remote, Map<String, Map<String, dynamic>> mine, List<String> paths) => {
+                for (final e in mine.entries)
+                  if (remote.containsKey(e.key) || !deletedElsewhere('$k:${e.key}')) e.key: e.value,
+                for (final e in remote.entries)
+                  if (!touched.contains('$k:${e.key}')) e.key: {...e.value, for (final p in paths) p: mine[e.key]?[p]},
+              };
+          final localP = here('products'), localC = here('claims');
+          _sent = {
+            for (final (k, docs) in [('p', remoteP), ('c', remoteC), ('e', remoteE)])
+              for (final e in docs.entries) '$k:${e.key}': _enc(e.value),
+            if (remoteName is String) 'n': remoteName,
+          };
+          _rememberRemoteImages(remoteP, remoteC, localP, localC);
+          store.replaceAll(
+            merge('p', remoteP, localP, const ['invoiceImage', 'warrantyImage']).values,
+            merge('c', remoteC, localC, const ['images']).values,
+            merge('e', remoteE, here('expenses'), const []).values,
+          );
+        }
+      } finally {
+        _applying = false;
+      }
       _pulledOnce = true;
+      final ok = await _pushOnce();
+      if (stale()) return false;
       unawaited(_restoreImages());
+      return ok;
     } catch (e) {
-      lastError = '$e';
+      if (stale()) return false;
+      lastError = e is TimeoutException ? 'timeout' : '$e';
       debugPrint('Cloud.pull failed: ${e.runtimeType}');
+      _scheduleRetry();
+      return false;
     } finally {
-      _set(syncing: false);
+      if (!stale()) _set(syncing: false);
     }
   }
 
   /// الجلسة صالحة؟ يجدد التوكن من السيرفر؛ لو الحساب انحذف أو انوقف من مكان ثاني نطلّعه.
   Future<bool> _sessionValid() async {
     try {
-      await user?.getIdToken(true);
+      await user?.getIdToken(true).timeout(pullTimeout);
       return true;
     } on FirebaseAuthException catch (e) {
-      if (const {'user-disabled', 'user-not-found', 'user-token-expired', 'invalid-user-token'}.contains(e.code)) {
+      // INVALID_REFRESH_TOKEN يوصل كخطأ عام، والسبب في نص الرسالة
+      if (const {'user-disabled', 'user-not-found', 'user-token-expired', 'invalid-user-token'}.contains(e.code) || (e.message ?? '').contains('INVALID_REFRESH_TOKEN')) {
+        await _close(() async => _auth?.signOut()); // بدون رفع: السيرفر بيرفض أصلًا
         lastError = e.code;
-        _debounce?.cancel();
-        _retry?.cancel();
-        await _auth?.signOut(); // بدون رفع: السيرفر بيرفض أصلًا
-        notifyListeners();
         return false;
       }
       rethrow;
@@ -356,119 +499,120 @@ class Cloud extends ChangeNotifier {
   }
 
   void _onStoreChange() {
-    if (!signedIn || syncing) return;
+    if (!_open || _applying) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(seconds: 1), () => unawaited(_push()));
   }
 
-  /// يرفع أي تعديل ما ارتفع للحين (يُستدعى قبل الخروج).
+  /// يرفع أي تعديل ما ارتفع للحين (يُستدعى قبل الخروج)، وما ينتظر أكثر من [userWait].
   Future<void> flush() async {
     if ((_debounce?.isActive ?? false) || pending) {
       _debounce?.cancel();
-      await _push();
+      await _push().timeout(userWait, onTimeout: () => false);
     }
   }
 
   /// فيه تعديلات على الجوال ما أكّدها السيرفر للحين؟
   bool get pending {
     if (!signedIn || store.isDemo) return false;
-    final data = store.backupData();
-    return !mapEquals(_snapshot(data['products'] as List), _sentProducts) ||
-        !mapEquals(_snapshot(data['claims'] as List), _sentClaims) ||
-        !mapEquals(_snapshot(data['expenses'] as List), _sentExpenses) ||
-        (_sentName != store.userName);
+    // ما نزّلنا نسخة الحساب للحين (بدون نت): نعرف من اللي مسجّل على الجوال
+    if (!_pulledOnce) return store.touched.isNotEmpty || !store.synced;
+    return !mapEquals(_now(), _sent);
   }
+
+  /// بيانات حساب على هذا الجوال، وفيها تعديل بيضيع لو انمسحت الحين؟ (حتى لو جلسة الحساب انتهت)
+  bool get unsaved => signedIn ? pending : store.ownerUid != null && (store.touched.isNotEmpty || !store.synced);
 
   /// حالة فاتورة وحدة: السيرفر أكّدها، أو تنتظر النت، أو على الجوال بس.
   SaveResult statusOf(String productId) {
     if (!signedIn || store.isDemo) return SaveResult.local;
     final p = store.byId(productId);
     if (p == null) return SaveResult.local;
+    final key = 'p:$productId';
+    if (!_pulledOnce) return store.synced && !store.touched.contains(key) ? SaveResult.synced : SaveResult.pending;
     final now = _snapshot([p.toJson()])[productId];
-    return now != null && _sentProducts[productId] == now ? SaveResult.synced : SaveResult.pending;
+    return now != null && _sent[key] == now ? SaveResult.synced : SaveResult.pending;
   }
 
-  /// يرفع الحين وينتظر تأكيد السيرفر — نستخدمه قبل ما نقول للمستخدم «تم».
+  /// يرفع الحين وينتظر تأكيد السيرفر (بحد [userWait]) — نستخدمه قبل ما نقول للمستخدم «تم».
   /// البيانات انحفظت على الجوال قبلها، فلو النت مقطوع ما يضيع شي: ترتفع لحالها لما يرجع.
   Future<SaveResult> saveNow() async {
     if (!signedIn || store.isDemo) return SaveResult.local;
     _debounce?.cancel();
-    final ok = await _push();
+    final ok = await _push().timeout(userWait, onTimeout: () => false);
     return ok && !pending ? SaveResult.synced : SaveResult.pending;
   }
-
-  /// محاولة رفع وحدة بالمرة (بالترتيب)، عشان ما ترتفع نفس البيانات مرتين بنفس الوقت.
-  Future<bool> _push() => _chain = _chain.then((_) => _pushOnce(), onError: (_) => _pushOnce());
 
   void _scheduleRetry() {
     _retry?.cancel();
     final delay = retryDelays[_failures.clamp(0, retryDelays.length - 1)];
     _failures++;
     _retry = Timer(delay, () {
-      if (signedIn && pending) unawaited(_push());
+      if (_open && (pending || !_pulledOnce)) unawaited(_push());
     });
   }
 
-  Future<bool> _pushOnce() async {
-    if (!signedIn) return false;
-    if (store.isDemo) return true; // ما نرفع البيانات التجريبية
+  /// كل اللي على الجوال بالشكل اللي يرتفع (بدون التجريبي). المفاتيح نفس [_sent].
+  Map<String, String> _now() {
     final data = store.backupData();
-    final nowP = _snapshot(data['products'] as List);
-    final nowC = _snapshot(data['claims'] as List);
-    final nowE = _snapshot(data['expenses'] as List);
-    final ops = <void Function(WriteBatch)>[];
-    void diff(String col, Map<String, String> sent, Map<String, String> now) {
-      for (final e in now.entries) {
-        // updatedAt من ساعة السيرفر: القواعد تستخدمه كحد للكتابة على نفس المستند (ضد الإغراق)
-        if (sent[e.key] != e.value) ops.add((b) => b.set(_me.collection(col).doc(e.key), {...jsonDecode(e.value) as Map<String, dynamic>, 'updatedAt': FieldValue.serverTimestamp()}));
-      }
-      for (final id in sent.keys) {
-        if (!now.containsKey(id)) ops.add((b) => b.delete(_me.collection(col).doc(id)));
-      }
-    }
+    return {
+      for (final c in _cols.entries)
+        for (final e in _snapshot(data[c.value] as List).entries) '${c.key}:${e.key}': e.value,
+      'n': store.userName,
+    };
+  }
 
-    diff('products', _sentProducts, nowP);
-    diff('claims', _sentClaims, nowC);
-    diff('expenses', _sentExpenses, nowE);
-    if (_sentName != store.userName) {
-      final name = store.userName;
-      ops.add((b) => b.set(_me, {'name': name, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true)));
-    }
-    if (ops.isEmpty) {
-      unawaited(syncImages());
-      return true;
-    }
+  /// اللي السيرفر أكّده ما عاد نحتاج نتذكره. واللي ما ينقبل يرتفع (أرقامه غلط) يبقى: ما وصل للسحابة.
+  void _settled() {
+    final now = _now();
+    final here = store.allKeys.toSet();
+    store.setTouched({for (final k in store.touched) if (now[k] != _sent[k] || (now[k] == null && here.contains(k))) k});
+    if (mapEquals(now, _sent)) store.setSynced();
+  }
+
+  Future<bool> _pushOnce() async {
+    if (!_open) return false;
+    if (store.isDemo) return true; // ما نرفع البيانات التجريبية
+    final epoch = _epoch;
+    Object? error;
     try {
-      await _commit(ops).timeout(serverTimeout);
-      _sentProducts = nowP;
-      _sentClaims = nowC;
-      _sentExpenses = nowE;
-      _sentName = store.userName;
-      lastSync = DateTime.now();
-      lastError = null;
-      _failures = 0;
-      _retry?.cancel();
-      notifyListeners();
-      unawaited(syncImages());
-      return true;
+      final now = _now();
+      final changed = [for (final k in {...now.keys, ..._sent.keys}) if (now[k] != _sent[k]) k];
+      _splits = 0;
+      for (var i = 0; i < changed.length; i += _batchMax) {
+        error = await _commit(changed.skip(i).take(_batchMax).toList(), now, epoch) ?? error;
+      }
     } catch (e) {
-      lastError = e is TimeoutException ? 'timeout' : '$e';
-      debugPrint('Cloud.push failed: ${e.runtimeType}');
+      error = e;
+    }
+    if (epoch != _epoch) return false;
+    _settled();
+    if (error != null) {
+      lastError = error is TimeoutException ? 'timeout' : '$error';
+      debugPrint('Cloud.push failed: ${error is FirebaseException ? error.code : error.runtimeType}');
       _scheduleRetry();
       notifyListeners();
       return false;
     }
+    lastSync = DateTime.now();
+    lastError = null;
+    _failures = 0;
+    _retry?.cancel();
+    notifyListeners();
+    unawaited(syncImages());
+    return true;
   }
 
   /// لما يرجع المستخدم للتطبيق: نرفع اللي ما ارتفع (لو النت رجع وهو برا).
   void onResume() {
-    if (signedIn && pending) {
+    if (!_open) return;
+    if (pending || !_pulledOnce) {
       _failures = 0;
       unawaited(_push());
     }
     // رجع من الإيميل بعد ما ضغط رابط التأكيد؟
-    if (signedIn && !emailVerified) unawaited(checkVerified().then((_) {}, onError: (_) {}));
-    if (signedIn && (imagesPending > 0 || _restoring.isNotEmpty)) {
+    if (!emailVerified) unawaited(checkVerified().then((_) {}, onError: (_) {}));
+    if (imagesPending > 0 || _restoring.isNotEmpty) {
       _imageFailures = 0;
       unawaited(syncImages());
       unawaited(_restoreImages());
@@ -485,8 +629,10 @@ class Cloud extends ChangeNotifier {
     _refs.clear();
     _claimRefs.clear();
     _restoring.clear();
+    _started = {};
+    _gone = {};
+    _heldRefs.clear();
     _imageStateUid = null;
-    _pulledOnce = false;
     _imageRetry?.cancel();
     _imageFailures = 0;
     imagesPending = 0;
@@ -504,7 +650,10 @@ class Cloud extends ChangeNotifier {
       final raw = (await SharedPreferences.getInstance()).getString(_imageStateKey(uid));
       if (raw == null) return;
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      _uploaded = {for (final n in (j['uploaded'] as List? ?? const [])) if (n is String && ImageFiles.validName.hasMatch(n)) n};
+      Set<String> names(String k) => {for (final n in (j[k] as List? ?? const [])) if (n is String && ImageFiles.validName.hasMatch(n)) n};
+      _uploaded = names('uploaded');
+      _started = names('started');
+      _gone = names('gone');
       for (final e in ((j['refs'] as Map?) ?? const {}).entries) {
         if (e.value is String && ImageFiles.validName.hasMatch(e.value as String)) _refs['${e.key}'] = e.value as String;
       }
@@ -519,7 +668,7 @@ class Cloud extends ChangeNotifier {
   Future<void> _saveImageState() async {
     final uid = _imageStateUid;
     if (uid == null) return;
-    await (await SharedPreferences.getInstance()).setString(_imageStateKey(uid), jsonEncode({'uploaded': _uploaded.toList(), 'refs': _refs, 'claimRefs': _claimRefs}));
+    await (await SharedPreferences.getInstance()).setString(_imageStateKey(uid), jsonEncode({'uploaded': _uploaded.toList(), 'started': _started.toList(), 'gone': _gone.toList(), 'refs': _refs, 'claimRefs': _claimRefs}));
   }
 
   /// أسماء الصور في مستند من السحابة.
@@ -561,7 +710,7 @@ class Cloud extends ChangeNotifier {
         if (ref is! String) continue;
         final key = 'p:${e.key}:$kind';
         _refs[key] = ref;
-        _uploaded.add(ref);
+        if (!_gone.contains(ref)) _uploaded.add(ref);
         final local = localP[e.key]?[pathKey];
         if (local is! String || !_fileExists(local)) _restoring.add(key);
       }
@@ -570,7 +719,7 @@ class Cloud extends ChangeNotifier {
       final refs = e.value['imageRefs'];
       if (refs is! List || refs.isEmpty) continue;
       _claimRefs[e.key] = refs.cast<String>();
-      _uploaded.addAll(refs.cast<String>());
+      _uploaded.addAll(refs.cast<String>().where((n) => !_gone.contains(n)));
       final local = localC[e.key]?['images'];
       if (local is! List || local.isEmpty) _restoring.add('c:${e.key}');
     }
@@ -626,12 +775,16 @@ class Cloud extends ChangeNotifier {
   /// يشتغل بعد كل حفظ ناجح، وما يأخر «تم» (البيانات أول، والصور وراها).
   Future<void> syncImages() async {
     // الرفع لإيميل متأكد منه بس (نفس سيرفر الصور)؛ الصور تبقى على الجوال لين يتأكد
-    if (!imagesEnabled || !signedIn || !emailVerified || _imagesBusy || store.isDemo) return;
+    if (!imagesEnabled || !_open || !emailVerified || _imagesBusy || store.isDemo) return;
     _imagesBusy = true;
-    final uid = user!.uid;
+    final done = Completer<void>();
+    _imageWork = done.future; // حذف الحساب ينتظرها
+    final uid = user!.uid, epoch = _epoch;
+    bool stale() => epoch != _epoch;
     var changed = false;
     try {
       await _loadImageState();
+      if (stale()) return;
       final want = <String, String>{}; // اسم ← مسار على الجوال
       void add(String? path) {
         final name = ImageFiles.nameOf(path);
@@ -652,14 +805,22 @@ class Cloud extends ChangeNotifier {
 
       for (final e in want.entries) {
         final file = File(e.value);
+        await PhotoClean.cleanFile(file); // صورة انحفظت قبل ما نبدأ نشيل موقع التصوير
+        if (stale()) return;
         final size = file.lengthSync();
         if (size == 0 || size > ImageFiles.maxBytes) {
           imagesPending--; // كبيرة زيادة: تبقى على الجوال (وفي ملف النسخة الاحتياطية)
           continue;
         }
         Limits.imageUploads.hit(); // سقف يومي (القاعدة 16)
+        _started.add(e.key);
+        await _saveImageState();
+        if (stale()) return;
         await _images!.upload(_imagePath(uid, e.key), file, ImageFiles.contentType(e.key)!).timeout(const Duration(seconds: 90));
+        if (stale()) return;
         _uploaded.add(e.key);
+        _started.remove(e.key);
+        _gone.remove(e.key);
         imagesPending--;
         changed = true;
         await _saveImageState();
@@ -673,21 +834,26 @@ class Cloud extends ChangeNotifier {
         _claimRefs.removeWhere((id, _) => store.claimById(id) == null);
         _restoring.removeWhere((key) => key.startsWith('p:') ? store.byId(key.split(':')[1]) == null : store.claimById(key.substring(2)) == null);
         final used = <String>{
+          ..._heldRefs,
           ..._refs.values,
           for (final l in _claimRefs.values) ...l,
           for (final p in store.products) ...[ImageFiles.nameOf(p.invoiceImage), ImageFiles.nameOf(p.warrantyImage)].whereType<String>(),
           for (final c in store.claims) ...c.images.map(ImageFiles.nameOf).whereType<String>(),
         };
-        for (final name in _uploaded.difference(used).toList()) {
+        for (final name in {..._uploaded, ..._started}.difference(used)) {
           await _images!.delete(_imagePath(uid, name)).timeout(const Duration(seconds: 30));
+          if (stale()) return;
           _uploaded.remove(name);
+          _started.remove(name);
           await _saveImageState();
+          if (stale()) return;
         }
       }
       imagesUnavailable = false;
       imagesError = null;
       _imageFailures = 0;
     } catch (e) {
+      if (stale()) return;
       imagesError = e is ImageStorageException ? e.code : '${e.runtimeType}';
       // سيرفر الصور مو جاهز (أو الدخول انرفض): نحاول بعدين بس بهدوء
       imagesUnavailable = e is ImageStorageException && e.unavailable;
@@ -695,9 +861,11 @@ class Cloud extends ChangeNotifier {
       _scheduleImageRetry(slow: imagesUnavailable || e is RateLimited);
     } finally {
       _imagesBusy = false;
+      done.complete();
       notifyListeners();
+      if (stale()) unawaited(syncImages()); // دخل حساب ثاني وإحنا مشغولين: دوره الحين
     }
-    if (changed && signedIn) await _push(); // أسماء الصور الجديدة ترتفع مع الفواتير
+    if (changed && _open) await _push(); // أسماء الصور الجديدة ترتفع مع الفواتير
   }
 
   void _scheduleImageRetry({bool slow = false}) {
@@ -710,35 +878,42 @@ class Cloud extends ChangeNotifier {
   /// جوال جديد: ينزّل صور الفواتير من الحساب ويربطها بالفواتير.
   Future<void> _restoreImages() async {
     final images = _images;
-    final uid = user?.uid;
-    if (images == null || uid == null || _restoring.isEmpty || !Premium.canUse(Feature.cloudBackup)) return;
+    if (images == null || !_open || _restoring.isEmpty || !Premium.canUse(Feature.cloudBackup)) return;
+    final uid = user!.uid, epoch = _epoch;
+    bool stale() => epoch != _epoch;
     try {
       final dir = await ImageFiles.attachmentsDir();
+
+      /// يرجّع null لو طلع من الحساب وإحنا ننزّل (والصورة اللي نزلت تنمسح: الجوال انمسح خلاص).
       Future<String?> get(String name) async {
         final file = File('${dir.path}/$name');
         if (!file.existsSync()) await images.download(_imagePath(uid, name), file).timeout(const Duration(seconds: 90));
-        return file.path;
+        if (!stale()) return file.path;
+        if (file.existsSync()) file.deleteSync();
+        return null;
       }
 
       for (final key in _restoring.toList()) {
+        if (stale()) return;
         if (key.startsWith('p:')) {
           final parts = key.split(':');
-          final p = store.byId(parts[1]);
           final name = _refs[key];
-          if (p == null || name == null) {
+          if (store.byId(parts[1]) == null || name == null) {
             _restoring.remove(key);
             continue;
           }
           final path = await get(name);
+          if (path == null) return;
           _restoring.remove(key);
-          store.update(parts[2] == 'invoice' ? p.copyWith(invoiceImage: path) : p.copyWith(warrantyImage: path));
+          // نربطها بالفاتورة مثل ما هي الحين (ممكن المستخدم عدّلها والصورة تنزل)
+          parts[2] == 'invoice' ? store.setProductImages(parts[1], invoice: path) : store.setProductImages(parts[1], warranty: path);
         } else {
           final id = key.substring(2);
-          final names = _claimRefs[id] ?? const [];
           final paths = <String>[];
-          for (final n in names) {
+          for (final n in _claimRefs[id] ?? const <String>[]) {
             final path = await get(n);
-            if (path != null) paths.add(path);
+            if (path == null) return;
+            paths.add(path);
           }
           _restoring.remove(key);
           store.setClaimImages(id, paths);
@@ -747,6 +922,7 @@ class Cloud extends ChangeNotifier {
       }
       await _saveImageState();
     } catch (e) {
+      if (stale()) return;
       imagesError = e is ImageStorageException ? e.code : '${e.runtimeType}';
       debugPrint('Cloud.restoreImages failed: $imagesError');
       _imageRetry?.cancel();
@@ -760,24 +936,61 @@ class Cloud extends ChangeNotifier {
   int get imagesRestoring => _restoring.length;
 
   /// Firestore يقبل 500 عملية بالدفعة الوحدة.
-  Future<void> _commit(List<void Function(WriteBatch)> ops) async {
-    for (var i = 0; i < ops.length; i += 450) {
-      final batch = _db!.batch();
-      for (final op in ops.skip(i).take(450)) {
-        op(batch);
-      }
-      await batch.commit();
+  static const _batchMax = 450;
+  int _splits = 0;
+
+  /// يرفع دفعة ويسجّل اللي أكّده السيرفر منها. لو القواعد رفضتها نقسمها نصين ونعيد: مستند واحد مو مقبول يوقف
+  /// لحاله والباقي يرتفع (قبل، فاتورة وحدة كانت توقف حفظ كل شي). يرجّع سبب الرفض، أو null لو وصلت كلها.
+  Future<Object?> _commit(List<String> keys, Map<String, String> now, int epoch) async {
+    if (epoch != _epoch || !_open) return null;
+    final batch = _db!.batch();
+    for (final k in keys) {
+      _write(batch, k, now[k]);
     }
+    try {
+      await batch.commit().timeout(serverTimeout);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      if (keys.length == 1) return e;
+      if (++_splits > 40) rethrow; // مو مستند أو اثنين: كل شي مرفوض، فما نغرق السيرفر
+      final half = keys.length ~/ 2;
+      final a = await _commit(keys.sublist(0, half), now, epoch);
+      final b = await _commit(keys.sublist(half), now, epoch);
+      return a ?? b;
+    }
+    if (epoch != _epoch) return null;
+    for (final k in keys) {
+      final v = now[k];
+      v == null ? _sent.remove(k) : _sent[k] = v;
+    }
+    return null;
   }
 
-  static String _enc(Map<String, dynamic> j) => jsonEncode(j);
+  /// [value] = المحتوى الجديد، أو null = انحذف من الجوال.
+  void _write(WriteBatch batch, String key, String? value) {
+    // updatedAt من ساعة السيرفر: القواعد تستخدمه كحد للكتابة على نفس المستند (ضد الإغراق)
+    final at = {'updatedAt': FieldValue.serverTimestamp()};
+    if (key == 'n') return batch.set(_me, {'name': value, ...at}, SetOptions(merge: true));
+    final doc = _me.collection(_cols[key[0]]!).doc(key.substring(2));
+    value == null ? batch.delete(doc) : batch.set(doc, {...jsonDecode(value) as Map<String, dynamic>, ...at});
+  }
+
+  /// نفس المحتوى = نفس النص، مهما كان ترتيب الحقول. السحابة ترجّع الحقول بترتيب ثاني، وبدون الترتيب هنا
+  /// كانت كل الفواتير تبان «متغيرة» وترتفع من جديد مع كل فتحة للتطبيق (وتستهلك الحصة اليومية).
+  static String _enc(Map<String, dynamic> j) => jsonEncode({
+        for (final k in j.keys.toList()..sort())
+          k: switch (j[k]) {
+            final double v when v.isFinite && v == v.truncateToDouble() => v.toInt(),
+            final v => v,
+          },
+      });
 
   /// اللي يرتفع للسحابة: بدون البيانات التجريبية، وبدون عناصر أرقامها أو قيمها غلط
   /// (عشان عنصر واحد خربان ما يطيّح الدفعة كلها)، وبدون مسارات الصور.
   Map<String, String> _snapshot(List items) => {
         for (final j in items.cast<Map>())
           if (validId(j['id'] as String) && !DemoData.isDemoId(j['id'] as String) && _validNumbers(j))
-            j['id'] as String: jsonEncode(_withImageRefs(j.cast<String, dynamic>(), toCloud(j.cast<String, dynamic>()))),
+            j['id'] as String: _enc(_withImageRefs(j.cast<String, dynamic>(), toCloud(j.cast<String, dynamic>()))),
       };
 
   /// رقم المستند: أرقام (store.newId) بحد 64 — نفس القاعدة في firestore.rules.
@@ -790,15 +1003,21 @@ class Cloud extends ChangeNotifier {
     return true;
   }
 
-  /// مصروف من السحابة سليم؟ (ما نثق باللي يجي من برا)
-  static bool _expenseOk(Map<String, dynamic> d) {
+  /// مستند من السحابة سليم؟ (ما نثق باللي يجي من برا)
+  static bool _ok(bool Function() read) {
     try {
-      final e = Expense.fromJson(d);
-      return e.amount > 0 && e.amount <= Expense.maxAmount && e.merchant.isNotEmpty;
+      return read();
     } catch (_) {
       return false;
     }
   }
+
+  static bool _productOk(Map<String, dynamic> d) => _ok(() => Product.fromJson(d).id.isNotEmpty);
+  static bool _claimOk(Map<String, dynamic> d) => _ok(() => Claim.fromJson(d).id.isNotEmpty);
+  static bool _expenseOk(Map<String, dynamic> d) => _ok(() {
+        final e = Expense.fromJson(d);
+        return e.amount > 0 && e.amount <= Expense.maxAmount;
+      });
 
   /// نسخة السحابة من الفاتورة/الطلب: بدون مسارات الصور (الصور على الجوال بس — القاعدة 13).
   @visibleForTesting
@@ -814,6 +1033,8 @@ class Cloud extends ChangeNotifier {
   }
 }
 
+const _weakPassword = 'كلمة المرور ضعيفة — 8 أحرف على الأقل ومعها رقم';
+
 /// رسالة مفهومة لأخطاء تسجيل الدخول.
 String authMessage(Object e) {
   if (e is RateLimited) return e.message;
@@ -822,7 +1043,9 @@ String authMessage(Object e) {
       'invalid-email' => 'صيغة الإيميل غير صحيحة',
       'user-not-found' || 'wrong-password' || 'invalid-credential' || 'INVALID_LOGIN_CREDENTIALS' => 'الإيميل أو كلمة المرور غير صحيحة',
       'email-already-in-use' => 'هذا الإيميل مسجّل من قبل — سجّل دخول',
-      'weak-password' => 'كلمة المرور ضعيفة — 8 أحرف على الأقل',
+      'weak-password' || 'password-does-not-meet-requirements' => _weakPassword,
+      // أندرويد يرسل رفض سياسة كلمة المرور كخطأ عام، والسبب في نص الرسالة
+      _ when (e.message ?? '').contains('PASSWORD_DOES_NOT_MEET_REQUIREMENTS') => _weakPassword,
       'too-many-requests' => 'محاولات كثيرة، انتظر شوي وحاول مرة ثانية',
       'network-request-failed' => 'النت ضعيف أو مقطوع — جرّبنا 3 مرات. تأكد من اتصالك وحاول مرة ثانية',
       'user-disabled' => 'هذا الحساب موقوف',

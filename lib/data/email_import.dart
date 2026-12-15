@@ -77,8 +77,10 @@ class EmailInvoiceParser {
   static const maxBody = 40000;
 
   /// المتجر من عنوان المرسل (لازم النطاق نفسه أو نطاق فرعي منه — مو بس «يحتوي»).
+  /// العنوان الحقيقي هو اللي بين < > آخر شي؛ اللي قبله اسم يكتبه المرسل على كيفه: `"orders@noon.com" <x@evil.com>`.
   static String? storeOf(String from) {
-    final m = RegExp(r'[\w.+-]+@([\w-]+(?:\.[\w-]+)+)').firstMatch(from);
+    final angle = RegExp(r'<([^<>]*)>\s*$').firstMatch(from);
+    final m = RegExp(r'^\s*[\w.+-]+@([\w-]+(?:\.[\w-]+)+)\s*$').firstMatch(angle?.group(1) ?? from);
     if (m == null) return null;
     final domain = m.group(1)!.toLowerCase();
     for (final e in stores.entries) {
@@ -88,7 +90,7 @@ class EmailInvoiceParser {
   }
 
   static final _orderWords = RegExp(r'order|invoice|receipt|purchase|shipped|delivered|طلب|فاتورة|إيصال|ايصال|شراء|شحن|توصيل', caseSensitive: false);
-  static final _marketing = RegExp(r'unsubscribe.*(sale|offer|deal)|عروض|خصم يصل|تخفيضات', caseSensitive: false);
+  static final _marketing = RegExp(r'unsubscribe[^\n]{0,300}(sale|offer|deal)|عروض|خصم يصل|تخفيضات', caseSensitive: false);
 
   // رقم كامل (مو من نص رقم أطول)، وطوله محدود — عشان التحليل ما يبطئ على نص فيه أرقام طويلة
   static const _amount = r'(?<![0-9,.])([0-9][0-9,]{0,14}(?:\.[0-9]{1,2})?)(?![0-9])';
@@ -118,7 +120,7 @@ class EmailInvoiceParser {
     return EmailInvoice(
       messageId: m.id,
       store: store,
-      date: m.date ?? DateTime.now(),
+      date: safeDate(m.date ?? DateTime.now()),
       name: name == null ? null : cleanOptional(name, max: TextLimits.name),
       orderNo: order == null ? null : cleanOptional(order.toUpperCase(), max: TextLimits.invoiceNo),
       total: total,
@@ -150,11 +152,13 @@ class EmailInvoiceParser {
   }
 
   /// HTML ← نص عادي (بدون سكربتات ولا تنسيقات)، عشان نقدر ندوّر فيه.
+  /// كل الأنماط لها حد و[^<>] (ما تعبر وسم ثاني): إيميل فيه آلاف الوسوم الناقصة كان يعلّق التطبيق ثواني.
   static String htmlToText(String html) {
-    var s = html.replaceAll(RegExp(r'<(script|style|head)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ');
-    s = s.replaceAll(RegExp(r'<(br|/p|/div|/tr|/li|/h[1-6])[^>]*>', caseSensitive: false), '\n');
+    // وسم ما انقفل (إيميل مقصوص): كل اللي بعده داخله
+    var s = html.replaceAll(RegExp(r'<(script|style|head)\b[^<>]{0,2000}>(?:[\s\S]*?</\1\s*>|[\s\S]*)', caseSensitive: false), ' ');
+    s = s.replaceAll(RegExp(r'<(br|/p|/div|/tr|/li|/h[1-6])\b[^<>]{0,500}>', caseSensitive: false), '\n');
     s = s.replaceAll(RegExp(r'</t[dh]>', caseSensitive: false), ' ');
-    s = s.replaceAll(RegExp(r'<[^>]{0,2000}>'), ' ');
+    s = s.replaceAll(RegExp(r'<[^<>]{0,2000}>'), ' ');
     s = s
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&')
@@ -164,10 +168,9 @@ class EmailInvoiceParser {
         .replaceAll('&gt;', '>')
         .replaceAllMapped(RegExp(r'&#(\d{1,6});'), (m) {
       final c = int.tryParse(m.group(1)!) ?? 32;
-      return c > 0 && c < 0x110000 ? String.fromCharCode(c) : ' ';
+      return c > 0 && c < 0x110000 && (c < 0xD800 || c > 0xDFFF) ? String.fromCharCode(c) : ' ';
     });
-    s = s.replaceAll(controlAndBidi, ' ').replaceAll(RegExp(r'[ \t\r\f\v]+'), ' ');
-    return s.replaceAll(RegExp(r'\n\s*\n+'), '\n').trim();
+    return squeeze(s.replaceAll(controlAndBidi, ' ')).trim();
   }
 
   /// يحلل مجموعة إيميلات: يشيل المكرر (نفس رقم الطلب) واللي فاتورته موجودة عندك من قبل.

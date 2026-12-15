@@ -1,13 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_theme.dart';
 import 'bank_sms.dart';
 import 'demo_data.dart';
-import 'models.dart';
 import 'device.dart';
+import 'models.dart';
+import 'reminders.dart';
 import 'text_clean.dart';
 
 export 'demo_data.dart';
@@ -58,28 +61,93 @@ class AppStore extends ChangeNotifier {
       _prefs = await SharedPreferences.getInstance();
     } catch (_) {
       _products = DemoData.seed();
+      damaged = true; // البيانات موجودة بس ما قدرنا نقراها الحين: ما نمسح صورها
       return;
     }
     final p = _prefs!;
-    final raw = p.getString('products');
-    if (raw == null) {
+    damaged = p.getKeys().any((k) => k.endsWith('.bad'));
+    if (p.getString('products') == null) {
       _products = DemoData.seed();
       _saveProducts();
       _setDemo(true);
     } else {
-      _products = [for (final j in jsonDecode(raw) as List) Product.fromJson(j as Map<String, dynamic>)];
+      _products = _records('products', Product.fromJson);
     }
-    _claims = [for (final j in jsonDecode(p.getString('claims') ?? '[]') as List) Claim.fromJson(j as Map<String, dynamic>)];
-    _expenses = [for (final j in jsonDecode(p.getString('expenses') ?? '[]') as List) Expense.fromJson(j as Map<String, dynamic>)];
+    _claims = _records('claims', Claim.fromJson);
+    _expenses = _records('expenses', Expense.fromJson);
     _read = (p.getStringList('read') ?? const []).toSet();
+    _touched = (p.getStringList(_touchedKey) ?? const []).toSet();
     userName = p.getString('userName') ?? '';
     email = p.getString('email') ?? '';
     isDemo = p.getBool('isDemo') ?? false;
     loggedIn = p.getBool('loggedIn') ?? false;
     ownerUid = p.getString('ownerUid');
+    synced = p.getBool('synced') ?? false;
     onboarded = p.getBool('onboarded') ?? false;
     biometric = p.getBool('biometric') ?? false;
     themeMode = p.getString('themeMode') ?? 'system';
+    if (p.getBool(_wipingKey) ?? false) {
+      loggedIn = false;
+      await wipeDevice();
+    }
+  }
+
+  /// فيه سجل خربان تخطيناه وقت التحميل؟ (ما نمسح أي صورة في هالحالة)
+  bool damaged = false;
+
+  /// يقرا قائمة محفوظة. سجل واحد خربان ينتخطى بدل ما يوقف التطبيق كل ما ينفتح، ونحتفظ بالنص الأصلي في `key.bad`.
+  List<T> _records<T>(String key, T Function(Map<String, dynamic>) parse) {
+    final raw = _prefs!.getString(key);
+    if (raw == null) return [];
+    final out = <T>[];
+    var bad = false;
+    try {
+      for (final j in jsonDecode(raw) as List) {
+        try {
+          out.add(parse((j as Map).cast<String, dynamic>()));
+        } catch (_) {
+          bad = true;
+        }
+      }
+    } catch (_) {
+      bad = true;
+    }
+    if (bad) {
+      damaged = true;
+      if (_prefs!.getString('$key.bad') == null) _prefs!.setString('$key.bad', raw);
+      debugPrint('AppStore.load: bad record in $key');
+    }
+    return out;
+  }
+
+  // ─── اللي غيّره المستخدم وما أكّده السيرفر ───
+
+  static const _touchedKey = 'touched';
+  Set<String> _touched = {};
+
+  /// أرقام العناصر اللي عدّلها أو حذفها المستخدم وما تأكدنا إنها وصلت لحسابه:
+  /// 'p:رقم' فاتورة، 'c:رقم' طلب، 'e:رقم' مصروف، 'n' الاسم. محفوظة على الجوال: لو عدّل بدون نت وسكّر التطبيق،
+  /// تعديله هو اللي يمشي لما يرجع النت (قبل، النسخة القديمة من السحابة كانت تغلبه، والمحذوف يرجع).
+  Set<String> get touched => Set.unmodifiable(_touched);
+
+  void _touch(Iterable<String> keys) {
+    if (ownerUid == null) return; // بدون حساب: كل شي يرتفع أول ما يسجّل
+    setTouched({..._touched, ...keys});
+  }
+
+  void setTouched(Set<String> keys) {
+    if (setEquals(keys, _touched)) return;
+    _touched = keys;
+    _prefs?.setStringList(_touchedKey, keys.toList());
+  }
+
+  /// اللي على الجوال تطابق مع حساب [ownerUid] مرة وحدة على الأقل (يعني الباقي بس اللي في [touched]).
+  bool synced = false;
+
+  void setSynced([bool v = true]) {
+    if (v == synced) return;
+    synced = v;
+    _prefs?.setBool('synced', v);
   }
 
   void _saveProducts() => _prefs?.setString('products', jsonEncode([for (final x in _products) x.toJson()]));
@@ -112,7 +180,7 @@ class AppStore extends ChangeNotifier {
 
   void login({required String email, String? name}) {
     this.email = email;
-    final clean = cleanText(name, max: TextLimits.name);
+    final clean = cleanShort(name, max: TextLimits.name);
     if (clean.isNotEmpty) userName = clean;
     loggedIn = true;
     onboarded = true;
@@ -129,8 +197,9 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setName(String name) {
-    userName = cleanText(name, max: TextLimits.name);
+  void setName(String name, {bool fromCloud = false}) {
+    userName = cleanShort(name, max: TextLimits.name);
+    if (!fromCloud) _touch(const ['n']);
     _saveUser();
     notifyListeners();
   }
@@ -147,7 +216,16 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// جلسة Firebase هذي لصاحب البيانات اللي على الجوال؟
+  /// iOS يحتفظ بالجلسة (Keychain) حتى بعد حذف التطبيق: أول ما ينزل من جديد كانت بيانات الحساب القديم
+  /// تنزل وتبان لأي أحد يفتحه، حتى لو دخل «بدون حساب».
+  bool ownsSession(String uid) => loggedIn && email.isNotEmpty && (ownerUid == null || ownerUid == uid);
+
   void setOwner(String? uid) {
+    if (uid != ownerUid) {
+      setTouched(const {});
+      setSynced(false);
+    }
     ownerUid = uid;
     if (uid == null) {
       _prefs?.remove('ownerUid');
@@ -156,18 +234,73 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  /// يمسح كل بيانات المستخدم من الجوال (الفواتير والطلبات والصور والإيميل) — عند الخروج أو حذف الحساب.
+  /// يمسح كل بيانات المستخدم من الجوال (الفواتير والطلبات والصور والاسم والإيميل والتنبيهات) — عند الخروج أو حذف الحساب.
   Future<void> wipeDevice() async {
+    await _prefs?.setBool(_wipingKey, true); // لو تسكّر التطبيق بالنص، يكمل المسح أول ما يفتح
+    // صاحب البيانات ينشال **قبل** المسح: وإلا ينحسب المسح «المستخدم حذف كل فواتيره» وتنحذف من حسابه
+    setOwner(null);
     clearAll();
     _read = {};
     _prefs?.setStringList('read', const []);
     // رسائل بنك وصلت ولا انقرت للحين (فيها نص الرسالة): ما تروح للحساب الجاي
     await _prefs?.remove(BankInbox.key);
+    // نسخ السجلات الخربانة، وأسماء صور الحساب في السحابة
+    for (final k in _prefs?.getKeys().toList() ?? const <String>[]) {
+      if (k.endsWith('.bad') || k.startsWith('imageBackup.')) await _prefs?.remove(k);
+    }
+    damaged = false;
     email = '';
-    setOwner(null);
+    userName = '';
+    lastInbox = null;
     _saveUser();
+    await Reminders.wipe(); // تنبيه ظاهر في مركز الإشعارات فيه اسم المنتج والمتجر
     await Device.wipeLocalFiles();
+    await _prefs?.remove(_wipingKey);
     notifyListeners();
+  }
+
+  static const _wipingKey = 'wiping';
+
+  /// بعد ما يتعدّل أو ينحذف شي: صوره اللي ما عاد أحد يستخدمها تنمسح من الجوال (المحذوف ينحذف فعلًا).
+  void _dropImages(Iterable<String?> paths) {
+    String name(String path) => path.split('/').last;
+    final used = attachmentPaths().map(name).toSet();
+    final orphans = {for (final p in paths) if (p != null && !used.contains(name(p))) p};
+    if (orphans.isNotEmpty) Device.deleteAttachments(orphans);
+  }
+
+  /// عند التشغيل: iOS يغيّر مجلد التطبيق مع بعض التحديثات، فنصلّح مسار كل صورة محفوظة في [dir] بنفس اسمها،
+  /// وبعدها نمسح أي صورة في المجلد ما لها فاتورة ولا طلب (مثل صورة انختارت وما انحفظت).
+  void tidyAttachments(Directory dir) {
+    String? fix(String? path) {
+      if (path == null || path.startsWith(dir.path) || File(path).existsSync()) return path;
+      final here = '${dir.path}/${path.split('/').last}';
+      return File(here).existsSync() ? here : path;
+    }
+
+    var changed = false;
+    for (var i = 0; i < _products.length; i++) {
+      final p = _products[i];
+      final a = fix(p.invoiceImage), b = fix(p.warrantyImage);
+      if (a == p.invoiceImage && b == p.warrantyImage) continue;
+      _products[i] = p.copyWith(invoiceImage: a, warrantyImage: b);
+      changed = true;
+    }
+    for (var i = 0; i < _claims.length; i++) {
+      final images = [for (final x in _claims[i].images) fix(x)!];
+      if (listEquals(images, _claims[i].images)) continue;
+      _claims[i] = _claims[i].withImages(images);
+      changed = true;
+    }
+    if (changed) {
+      _saveProducts();
+      _saveClaims();
+    }
+    if (damaged || !dir.existsSync()) return; // سجل ما انقرا: ممكن صورته موجودة، فما نمسح شي
+    final used = {for (final p in attachmentPaths()) p.split('/').last};
+    for (final f in dir.listSync(followLinks: false).whereType<File>()) {
+      if (!used.contains(f.path.split('/').last)) f.deleteSync();
+    }
   }
 
   void logout() {
@@ -192,6 +325,7 @@ class AppStore extends ChangeNotifier {
 
   void add(Product p) {
     _setDemo(false);
+    _touch(['p:${p.id}']);
     _products.add(p);
     _saveProducts();
     notifyListeners();
@@ -201,33 +335,49 @@ class AppStore extends ChangeNotifier {
     _setDemo(false);
     final i = _products.indexWhere((x) => x.id == p.id);
     if (i < 0) return;
+    final old = _products[i];
+    _touch(['p:${p.id}']);
     _products[i] = p;
     _saveProducts();
+    _dropImages([old.invoiceImage, old.warrantyImage]);
     notifyListeners();
   }
 
   void remove(String id) {
     _setDemo(false);
+    final p = byId(id);
+    final claims = [for (final c in _claims) if (c.productId == id) c];
+    _touch(['p:$id', for (final c in claims) 'c:${c.id}']);
     _products.removeWhere((x) => x.id == id);
     _claims.removeWhere((c) => c.productId == id);
     _saveProducts();
     _saveClaims();
+    _dropImages([p?.invoiceImage, p?.warrantyImage, for (final c in claims) ...c.images]);
     notifyListeners();
   }
 
-  /// يرجّع البيانات التجريبية من جديد (من صفحة حسابي).
+  /// يرجّع البيانات التجريبية من جديد (من صفحة حسابي). لمن يستخدم التطبيق بدون حساب بس:
+  /// مع حساب، أول تعديل بعدها كان يحذف كل فواتيره الحقيقية من السحابة.
   void resetDemo() {
-    _setDemo(true);
+    if (ownerUid != null) return;
+    final images = attachmentPaths();
+    _setDemo(_expenses.isEmpty); // مصاريفه الحقيقية تبقى، وترتفع لو سجّل بعدين
     _products = DemoData.seed();
     _claims = [];
     _read = {};
     _saveProducts();
     _saveClaims();
     _prefs?.setStringList('read', const []);
+    _dropImages(images);
     notifyListeners();
   }
 
+  /// أرقام كل اللي على الجوال (لـ [touched]).
+  Iterable<String> get allKeys => [for (final p in _products) 'p:${p.id}', for (final c in _claims) 'c:${c.id}', for (final e in _expenses) 'e:${e.id}'];
+
   void clearAll() {
+    final images = attachmentPaths();
+    _touch(allKeys);
     _setDemo(false);
     _products = [];
     _claims = [];
@@ -235,6 +385,7 @@ class AppStore extends ChangeNotifier {
     _saveProducts();
     _saveClaims();
     _saveExpenses();
+    _dropImages(images);
     notifyListeners();
   }
 
@@ -274,20 +425,26 @@ class AppStore extends ChangeNotifier {
       for (final e in (j['claims'] as List? ?? const []))
         Claim.fromJson({...(e as Map).cast<String, dynamic>(), 'images': [for (final i in (e['images'] as List? ?? const [])) if (fix(i) case final path?) path]}),
     ];
+    final expenses = [for (final e in (j['expenses'] as List? ?? const [])) Expense.fromJson((e as Map).cast<String, dynamic>())];
+    // كل القوائم انبنت بدون خطأ: الحين بس نبدّل بيانات المستخدم (قبل، ملف خربان كان يبدّل نصها ويوقف)
+    final images = attachmentPaths();
+    _touch(allKeys);
     _products = products;
     _claims = claims;
-    _expenses = [
-      for (final e in (j['expenses'] as List? ?? const []))
-        if (e is Map) Expense.fromJson(e.cast<String, dynamic>()),
-    ];
+    _expenses = expenses;
+    _touch(allKeys);
     _setDemo(false);
     final name = (j['user'] as Map?)?['name'];
-    final cleanName = name is String ? cleanText(name, max: TextLimits.name) : '';
-    if (cleanName.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) userName = cleanName;
+    final clean = name is String ? cleanShort(name, max: TextLimits.name) : '';
+    if (clean.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) {
+      userName = clean;
+      _touch(const ['n']);
+    }
     _saveProducts();
     _saveClaims();
     _saveExpenses();
     _saveUser();
+    _dropImages(images);
     notifyListeners();
     return products.length;
   }
@@ -393,8 +550,18 @@ class AppStore extends ChangeNotifier {
 
   void addClaim(Claim c) {
     _setDemo(false);
+    _touch(['c:${c.id}']);
     _claims.add(c);
     _saveClaims();
+    notifyListeners();
+  }
+
+  /// صورة الفاتورة أو الضمان (بعد ما تنزل من الحساب على جوال جديد). مو تعديل من المستخدم.
+  void setProductImages(String id, {String? invoice, String? warranty}) {
+    final i = _products.indexWhere((p) => p.id == id);
+    if (i < 0) return;
+    _products[i] = _products[i].copyWith(invoiceImage: invoice, warrantyImage: warranty);
+    _saveProducts();
     notifyListeners();
   }
 
@@ -402,8 +569,7 @@ class AppStore extends ChangeNotifier {
   void setClaimImages(String id, List<String> images) {
     final i = _claims.indexWhere((c) => c.id == id);
     if (i < 0) return;
-    final c = _claims[i];
-    _claims[i] = Claim(id: c.id, productId: c.productId, issue: c.issue, description: c.description, via: c.via, createdAt: c.createdAt, stage: c.stage, images: images);
+    _claims[i] = _claims[i].withImages(images);
     _saveClaims();
     notifyListeners();
   }
@@ -412,6 +578,7 @@ class AppStore extends ChangeNotifier {
     _setDemo(false);
     final i = _claims.indexWhere((c) => c.id == id);
     if (i < 0 || _claims[i].done) return;
+    _touch(['c:$id']);
     _claims[i] = _claims[i].withStage(_claims[i].stage + 1);
     _saveClaims();
     notifyListeners();
@@ -423,6 +590,7 @@ class AppStore extends ChangeNotifier {
 
   void addExpense(Expense e) {
     _setDemo(false);
+    _touch(['e:${e.id}']);
     _expenses.add(e);
     _saveExpenses();
     notifyListeners();
@@ -431,12 +599,14 @@ class AppStore extends ChangeNotifier {
   void updateExpense(Expense e) {
     final i = _expenses.indexWhere((x) => x.id == e.id);
     if (i < 0) return;
+    _touch(['e:${e.id}']);
     _expenses[i] = e;
     _saveExpenses();
     notifyListeners();
   }
 
   void removeExpense(String id) {
+    _touch(['e:$id']);
     _expenses.removeWhere((x) => x.id == id);
     _saveExpenses();
     notifyListeners();
@@ -470,8 +640,12 @@ class AppStore extends ChangeNotifier {
     }
     var added = 0, skipped = 0;
     for (final m in msgs) {
-      final (e, _) = addFromSms(m);
-      e == null ? skipped++ : added++;
+      try {
+        final (e, _) = addFromSms(m);
+        e == null ? skipped++ : added++;
+      } catch (_) {
+        skipped++; // رسالة غريبة ما توقف الباقي ولا ترجع كل مرة ينفتح التطبيق
+      }
     }
     // لو وصلت رسالة جديدة وإحنا نقرا، نخليها للمرة الجاية
     await p.reload();

@@ -1,13 +1,17 @@
 // تنظيف المدخلات (القاعدة 14) وحماية استرجاع النسخة الاحتياطية من ملف معدّل.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:damani/data/backup.dart';
 import 'package:damani/data/cloud.dart';
+import 'package:damani/data/image_backup.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/data/text_clean.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'photo_clean_test.dart' show baseline;
 
 // الرموز المخفية تنبني بأرقامها عشان ما تنحط مخفية داخل الكود.
 final rlo = String.fromCharCode(0x202E); // يقلب اتجاه النص
@@ -41,6 +45,28 @@ void main() {
       expect(cleanText('ب' * 100, max: 80).runes.length, 80);
       final emoji = String.fromCharCode(0x1F4F1); // 📱 (حرفين UTF-16)
       expect(cleanText(emoji * 5, max: 3), emoji * 3);
+    });
+
+    test('نص إيموجي لحاله ينشال (كان يوقف الشاشة كلها لما ينرسم)، والإيموجي الكامل يبقى', () {
+      final emoji = String.fromCharCode(0x1F4F1);
+      for (final half in [emoji.substring(0, 1), emoji.substring(1)]) {
+        expect(cleanText('شاشة $half'), 'شاشة');
+        expect(cleanMultiline('سطر$half\nثاني'), 'سطر\nثاني');
+      }
+      expect(cleanText('شاشة $emoji'), 'شاشة $emoji');
+    });
+
+    test('حد الاسم بنفس حساب السيرفر: إيموجي ما يتعدى الحد ولا ينكسر', () {
+      final emoji = String.fromCharCode(0x1F4F1);
+      expect(cleanShort(emoji * 60, max: 60).length, 60);
+      expect(cleanShort('a${emoji * 60}', max: 60), 'a${emoji * 29}');
+      expect(cleanShort('علي', max: 60), 'علي');
+      expect(cleanText(emoji * 60, max: 60).length, 120, reason: 'هذا اللي كان السيرفر يرفضه');
+    });
+
+    test('squeeze: مسافات وأسطر متتالية تصير وحدة', () {
+      expect(squeeze('a ${'\u00A0' * 900}\t b \r\n \n\u3000\n c'), 'a b\nc');
+      expect(squeeze('سطر\nسطر'), 'سطر\nسطر');
     });
 
     test('null يرجع نص فاضي، والاختياري الفاضي يرجع null', () {
@@ -140,6 +166,16 @@ void main() {
       }
     });
 
+    test('تاريخ خيالي أو في المستقبل ينشال، والفاتورة تبقى', () {
+      String at(String time) => DemoData.zatcaQr(seller: 'متجر', vatNo: '310122393500003', time: time, total: '100', vat: '15');
+      for (final t in ['+275760-09-13T00:00:00Z', '9999-01-01T00:00:00Z', '0001-01-01T00:00:00Z', '-000400-01-01']) {
+        final d = DemoData.parseZatcaQr(at(t))!;
+        expect(d.date, isNull, reason: t);
+        expect(d.total, 100);
+      }
+      expect(DemoData.parseZatcaQr(at('2026-11-17T18:42:10Z'))!.date!.year, 2026);
+    });
+
     test('اسم المتجر من الرمز ينظّف', () {
       expect(DemoData.parseZatcaQr(qr(seller: 'متجر$rlo'))!.store, 'متجر');
       expect(DemoData.parseZatcaQr(qr(seller: '$rlo  ')), isNull);
@@ -161,6 +197,64 @@ void main() {
         };
 
     test('النسخة السليمة تنقبل', () => expect(Backup.validate(base()), isNull));
+
+    test('المصاريف تنفحص مثل الفواتير (كانت تبدّل الفواتير وبعدها توقف بنص الطريق)', () {
+      Map<String, dynamic> e([Map<String, Object?> change = const {}]) => {'id': 'e1', 'amount': 5, 'merchant': 'بنده', 'category': 'بقالة', 'date': '2026-01-01', 'source': 'sms', ...change};
+      expect(Backup.validate(base()..['expenses'] = [e()]), isNull);
+      final bad = <Object?>[
+        'x',
+        {'a': 1},
+        ['x'],
+        [null],
+        for (final c in <Map<String, Object?>>[
+          {'id': null}, {'id': 7}, {'id': 'a/b'}, {'id': 'x' * 65},
+          {'amount': null}, {'amount': '5'}, {'amount': 0}, {'amount': -1}, {'amount': 1000001}, {'amount': double.nan}, {'amount': double.infinity},
+          {'merchant': null}, {'merchant': 5}, {'merchant': 'x' * 2001}, {'category': 5}, {'source': 5},
+          {'date': null}, {'date': 5}, {'date': 'أمس'},
+        ])
+          [e(c)],
+        [e(), e()], // رقم مكرر
+      ];
+      for (final b in bad) {
+        expect(Backup.validate(base()..['expenses'] = b), isNotNull, reason: '$b');
+      }
+    });
+
+    test('رقم طلب مكرر ينرفض', () {
+      final j = base();
+      (j['claims'] as List).add(base()['claims'][0]);
+      expect(Backup.validate(j), isNotNull);
+    });
+
+    test('ملف مو نسختنا أو من إصدار أحدث أو ضخم: رسالة مفهومة', () async {
+      Matcher says(String part) => throwsA(isA<BackupError>().having((e) => e.message, 'message', contains(part)));
+      await expectLater(Backup.restoreBytes([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]), says('مو نسخة احتياطية')); // صورة
+      await expectLater(Backup.restoreBytes(utf8.encode('[1,2]')), says('مو نسخة احتياطية'));
+      await expectLater(Backup.restore(jsonEncode(base()..['version'] = '2')), says('مو نسخة احتياطية'));
+      await expectLater(Backup.restore(jsonEncode(base()..['version'] = 2)), says('إصدار أحدث'));
+      Stream<List<int>> chunks(int n) => Stream.fromIterable([for (var i = 0; i < n; i++) List.filled(100, 65)]);
+      expect((await Backup.readLimited(chunks(10), max: 1000)).length, 1000);
+      await expectLater(Backup.readLimited(chunks(11), max: 1000), says('كبير'));
+    });
+
+    test('موقع التصوير ما يدخل ولا يطلع مع النسخة، وملف مو صورة ما ينكتب', () async {
+      final tmp = Directory.systemTemp.createTempSync('damani-backup-');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      ImageFiles.attachmentsDir = () async => tmp;
+      await store.load();
+      final j = base();
+      (j['products'] as List)[0]['invoiceImage'] = 'a.jpg';
+      (j['products'] as List)[0]['warrantyImage'] = 'prefs.xml';
+      j['files'] = {'a.jpg': base64Encode(baseline), 'prefs.xml': base64Encode(utf8.encode('<x/>')), '.hidden': 'QQ=='};
+      expect(await Backup.restore(jsonEncode(j)), 1);
+      expect([for (final f in tmp.listSync()) f.path.split('/').last], ['a.jpg']);
+      expect(latin1.decode(File('${tmp.path}/a.jpg').readAsBytesSync()), isNot(contains('SecretPhone')));
+      expect(store.products.single.warrantyImage, isNull);
+      // صورة انحفظت من نسخة قديمة من التطبيق (فيها الموقع): تطلع نظيفة
+      File('${tmp.path}/a.jpg').writeAsBytesSync(baseline);
+      final out = await Backup.build();
+      expect(latin1.decode(base64Decode((out['files'] as Map)['a.jpg'] as String)), isNot(contains('SecretPhone')));
+    });
 
     test('ترفض: أرقام فيها / أو طويلة، مراحل برا الحدود، مبالغ غلط، أنواع غلط، صور مو نصوص', () {
       final bad = <void Function(Map<String, dynamic>)>[

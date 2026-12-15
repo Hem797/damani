@@ -42,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _goHome() => Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) return; // زر «تم» في لوحة المفاتيح ما يرسل الطلب مرتين
     FocusScope.of(context).unfocus();
     if (!_cloud) {
       store.login(email: '', name: _name.text);
@@ -175,6 +175,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         maxLength: TextLimits.email,
                         inputFormatters: const [LatinDigitsFormatter()],
                         keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.email],
                         textDirection: TextDirection.ltr,
@@ -187,6 +188,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _password,
                         maxLength: 128,
                         obscureText: _hide,
+                        // لما يضغط «إظهار»: لوحة المفاتيح ما تتعلّم كلمة المرور ولا تصحّحها
+                        autocorrect: false,
+                        enableSuggestions: false,
                         textInputAction: TextInputAction.done,
                         autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password],
                         textDirection: TextDirection.ltr,

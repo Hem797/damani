@@ -55,6 +55,37 @@ void main() {
     semantics.dispose();
   });
 
+  test('متى نقفل؟ بعد دقيقة، أو لو ساعة الجوال انلعب فيها', () {
+    const s = Duration(seconds: 1);
+    expect(LockGate.shouldLock(s * 30, s * 30), isFalse);
+    expect(LockGate.shouldLock(s * 61, s * 61), isTrue);
+    expect(LockGate.shouldLock(s * 61, s * 5), isTrue, reason: 'الجوال نام: العدّاد يوقف والساعة تمشي');
+    expect(LockGate.shouldLock(s * -3600, s * 5), isTrue, reason: 'رجّع الساعة لورا');
+    expect(LockGate.shouldLock(s * 3, s * 50), isTrue, reason: 'رجّع الساعة شوي');
+    expect(LockGate.shouldLock(s * 3, s * 600), isTrue);
+  });
+
+  testWidgets('أحد رجّع ساعة الجوال عشان يتخطى القفل: ينقفل', (tester) async {
+    var now = DateTime(2026, 12, 15, 10);
+    LockGate.clock = () => now;
+    addTearDown(() => LockGate.clock = DateTime.now);
+    await tester.pumpWidget(app(() {}));
+    await tester.pump();
+    Future<bool> lockedAfter(Duration away) async {
+      (tester.state(find.byType(LockGate)) as dynamic).unlockForTest();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      now = now.add(away);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      return find.text('ضماني مقفل').evaluate().isNotEmpty;
+    }
+
+    expect(await lockedAfter(const Duration(seconds: 20)), isFalse);
+    expect(await lockedAfter(const Duration(minutes: 5)), isTrue);
+    expect(await lockedAfter(const Duration(hours: -3)), isTrue);
+  });
+
   testWidgets('الغطاء يطلع لما التطبيق يطلع من الواجهة (قائمة التطبيقات المفتوحة)', (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(app(() {}));

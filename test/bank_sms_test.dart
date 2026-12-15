@@ -95,6 +95,19 @@ void main() {
       expect(p('شراء\nمبلغ: 10 ريال\nلدى: X\nفي: 2027-05-01').$1!.date, DateTime(2026, 12, 14, 10, 30));
     });
 
+    test('رسالة فيها مئات المسافات كانت تعلّق التطبيق: تخلص بسرعة', () {
+      for (final sp in [' ', '\n', '\r\n', '\u00A0', '\u3000', ' \n', '\t']) {
+        for (final head in ['شراء مبلغ', 'شراء SAR', 'شراء 12', 'شراء\nلدى', 'شراء\nمن:', 'Purchase amount:']) {
+          final sw = Stopwatch()..start();
+          p('$head${sp * (3900 ~/ sp.length)}x');
+          expect(sw.elapsedMilliseconds, lessThan(400), reason: '$head U+${sp.codeUnitAt(0).toRadixString(16)}');
+        }
+      }
+      // ورسالة سليمة بمسافات كثيرة تنقرا
+      final (r, _) = p('شراء\n\n\nمبلغ:   \u00A0  SAR    45.50\n\n   لدى:    BINDAWOOD');
+      expect((r!.amount, r.merchant), (45.5, 'BINDAWOOD'));
+    });
+
     test('رسالة ضخمة ما تعلّق', () {
       final sw = Stopwatch()..start();
       BankSms.parse('شراء ${'9' * 50000} ريال', received: at);

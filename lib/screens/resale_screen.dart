@@ -102,9 +102,6 @@ class _ResaleScreenState extends State<ResaleScreen> {
         file = XFile.fromData(bytes, mimeType: 'image/png', name: 'damani-sale.png');
       } else {
         final tmp = await getTemporaryDirectory();
-        for (final old in tmp.listSync().whereType<File>()) {
-          if (old.uri.pathSegments.last.startsWith('damani-sale-')) old.deleteSync();
-        }
         final f = File('${tmp.path}/damani-sale-${DateTime.now().millisecondsSinceEpoch}.png');
         await f.writeAsBytes(bytes, flush: true);
         file = XFile(f.path, mimeType: 'image/png');
@@ -115,6 +112,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
       if (mounted) Device.toast(context, 'ما قدرنا نجهز الصورة، جرّب مرة ثانية', icon: Icons.error_outline_rounded);
     } finally {
       if (mounted) setState(() => _busy = false);
+      await Device.cleanTemp();
     }
   }
 
