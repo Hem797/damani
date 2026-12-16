@@ -238,7 +238,6 @@ void main() {
   // أزرار الفلترة وتاريخ الشراء كانت تنقص بالإنجليزي، ومربع «إضافة» كان نحيف باللغتين
   for (final width in const [360.0, 393.0]) {
     testWidgets('الكلمات الإنجليزية كاملة وما تنقص، بعرض ${width.round()}', (tester) async {
-      await loadAppFonts();
       Limits.resetAll();
       SharedPreferences.setMockInitialValues({});
       await store.load();
