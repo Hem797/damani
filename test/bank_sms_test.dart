@@ -297,17 +297,35 @@ void main() {
     });
 
     for (final ios in [true, false]) {
-      testWidgets('دليل الإعداد (${ios ? 'iPhone' : 'Android'}) يعرض بدون أخطاء', (tester) async {
+      testWidgets('دليل الإعداد (${ios ? 'iPhone' : 'Android'}) يبدّل الشرح والصور بين العربي والإنجليزي', (tester) async {
+        // الصور مغلّفة بـ ResizeImage عشان الذاكرة
+        List<String> images() => [
+              for (final i in tester.widgetList<Image>(find.byType(Image)))
+                switch (i.image) { ResizeImage r => (r.imageProvider as AssetImage).assetName, final other => (other as AssetImage).assetName },
+            ];
         await open(tester, SmsSetupScreen(ios: ios));
         expect(find.textContaining(ios ? 'الاختصارات' : 'مشاركة'), findsWidgets);
         expect(find.textContaining('رقم البطاقة'), findsOneWidget);
-        expect(find.byType(Image), ios ? findsWidgets : findsNothing);
+        expect(images(), ios ? allOf(isNotEmpty, everyElement(startsWith('assets/guide/ios_'))) : isEmpty);
+
+        await tester.tap(find.text('English'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(ios ? 'Shortcuts' : 'Share'), findsWidgets);
+        expect(find.textContaining('card number'), findsOneWidget);
+        expect(find.textContaining('الاختصارات'), findsNothing);
+        expect(images(), ios ? allOf(isNotEmpty, everyElement(startsWith('assets/guide/en/ios_'))) : isEmpty);
+        expect(Directionality.of(tester.element(find.byType(ListView))), TextDirection.ltr);
+
+        await tester.tap(find.text('عربي'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('رقم البطاقة'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
 
     test('كل صور الدليل موجودة، وصغيرة (أقل من 60KB)', () {
-      for (final s in SmsSetupScreen.iosSteps) {
+      expect(SmsSetupScreen.iosStepsEn.length, SmsSetupScreen.iosStepsAr.length);
+      for (final s in [...SmsSetupScreen.iosStepsAr, ...SmsSetupScreen.iosStepsEn]) {
         final f = File(s.image!);
         expect(f.existsSync(), isTrue, reason: s.image);
         expect(f.lengthSync(), lessThan(60 * 1024), reason: s.image);

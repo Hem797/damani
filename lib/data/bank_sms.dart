@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'lang.dart';
 import 'models.dart' show safeDate;
 import 'text_clean.dart';
 
@@ -22,6 +23,9 @@ class Expense {
 
   /// لما ما ينعرف اسم المحل (القواعد ترفض الاسم الفاضي).
   static const unknownMerchant = 'غير معروف';
+
+  /// الاسم اللي ينعرض: اسم المحل مثل ما هو، و«غير معروف» بلغة التطبيق.
+  String get merchantName => merchant == unknownMerchant ? tr(unknownMerchant, 'Unknown') : merchant;
 
   Map<String, dynamic> toJson() => {'id': id, 'amount': amount, 'merchant': merchant, 'category': category, 'date': date.toIso8601String(), 'source': source};
 

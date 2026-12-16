@@ -72,7 +72,7 @@ class Reminders {
       for (final d in p.reminders) {
         final at = DateTime(p.ends.year, p.ends.month, p.ends.day - d, 9);
         if (at.isAfter(n)) {
-          out.add((at, 'ضمان ${p.name} ينتهي بعد ${daysWord(d)}', '${p.store} — إذا فيه أي مشكلة اطلب الصيانة قبل ${fmtDate(p.ends)}.', p.id));
+          out.add((at, tr('ضمان ${p.name} ينتهي بعد ${daysWord(d)}', '${p.name}: warranty ends in ${daysWord(d)}'), tr('${p.store} — إذا فيه أي مشكلة اطلب الصيانة قبل ${fmtDate(p.ends)}.', '${p.store} — if anything’s wrong, request a repair before ${fmtDate(p.ends)}.'), p.id));
         }
       }
       if (p.returnDays > 0) {
@@ -82,10 +82,10 @@ class Reminders {
         if (p.returnDays > 2) {
           final before = DateTime(last.year, last.month, last.day - 2, 10);
           if (before.isAfter(n)) {
-            out.add((before, 'باقي يومين على مهلة استرجاع ${p.name}', 'آخر يوم ${fmtDate(last)}. إذا ما ناسبك المنتج رجّعه لـ ${p.store} قبلها.', p.id));
+            out.add((before, tr('باقي يومين على مهلة استرجاع ${p.name}', '2 days left to return ${p.name}'), tr('آخر يوم ${fmtDate(last)}. إذا ما ناسبك المنتج رجّعه لـ ${p.store} قبلها.', 'The last day is ${fmtDate(last)}. If it’s not right for you, return it to ${p.store} before then.'), p.id));
           }
         }
-        if (last.isAfter(n)) out.add((last, 'آخر يوم لاسترجاع ${p.name}', 'إذا ما ناسبك المنتج ترجعه اليوم لـ ${p.store}.', p.id));
+        if (last.isAfter(n)) out.add((last, tr('آخر يوم لاسترجاع ${p.name}', 'Last day to return ${p.name}'), tr('إذا ما ناسبك المنتج ترجعه اليوم لـ ${p.store}.', 'If it’s not right for you, return it to ${p.store} today.'), p.id));
       }
     }
     out.sort((a, b) => a.$1.compareTo(b.$1));
@@ -105,9 +105,9 @@ class Reminders {
   /// محتوى إشعار التجربة: نفس شكل تنبيه حقيقي لأقرب منتج ضمانه بيخلص.
   static (String, String, String?) testContent(List<Product> products) {
     final active = products.where((p) => p.daysLeft >= 0).toList()..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
-    if (active.isEmpty) return ('ضماني', 'هذا مثال على تنبيه الضمان: ننبهك قبل ما يخلص ضمان منتجاتك.', null);
+    if (active.isEmpty) return (tr('ضماني', 'Damani'), tr('هذا مثال على تنبيه الضمان: ننبهك قبل ما يخلص ضمان منتجاتك.', 'This is a sample reminder: we’ll let you know before your warranties end.'), null);
     final p = active.first;
-    return ('ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}', 'إذا فيه أي مشكلة اطلب الصيانة من ${p.store} قبل ${fmtDate(p.ends)}.', p.id);
+    return (tr('ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}', '${p.name}: warranty ends in ${daysWord(p.daysLeft)}'), tr('إذا فيه أي مشكلة اطلب الصيانة من ${p.store} قبل ${fmtDate(p.ends)}.', 'If anything’s wrong, request a repair from ${p.store} before ${fmtDate(p.ends)}.'), p.id);
   }
 
   /// يرسل إشعار تجربة بعد [delay] — عشان تشوف شكله برا التطبيق (اقفل الجوال أو اطلع للرئيسية).
@@ -119,8 +119,8 @@ class Reminders {
       await _plugin.zonedSchedule(
         id: testId,
         scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails('warranty', 'تذكير الضمان', channelDescription: 'تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails('warranty', tr('تذكير الضمان', 'Warranty reminders'), channelDescription: tr('تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', 'Alerts before a warranty or return period ends'), importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
           iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentSound: true),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -155,8 +155,8 @@ class Reminders {
         if (r.id != testId) await _plugin.cancel(id: r.id);
       }
       // private: على شاشة القفل ما يبان اسم المنتج والمتجر (يبان بعد فتح الجوال)
-      const details = NotificationDetails(
-        android: AndroidNotificationDetails('warranty', 'تذكير الضمان', channelDescription: 'تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails('warranty', tr('تذكير الضمان', 'Warranty reminders'), channelDescription: tr('تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', 'Alerts before a warranty or return period ends'), importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
         iOS: DarwinNotificationDetails(),
       );
       var id = 0;

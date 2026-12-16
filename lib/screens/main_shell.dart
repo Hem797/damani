@@ -52,9 +52,9 @@ class _MainShellState extends State<MainShell> {
           content: Row(children: [
             const Icon(Icons.check_circle_rounded, color: Color(0xFF5EE6A0), size: 22),
             const SizedBox(width: 10),
-            Expanded(child: Text(reminders ? 'تم حفظ الفاتورة وجدولة التنبيهات' : 'تم حفظ الفاتورة')),
+            Expanded(child: Text(reminders ? tr('تم حفظ الفاتورة وجدولة التنبيهات', 'Invoice saved and reminders set') : tr('تم حفظ الفاتورة', 'Invoice saved'))),
           ]),
-          action: SnackBarAction(label: 'عرض', textColor: const Color(0xFF5EE6A0), onPressed: () => Navigator.of(context).pushNamed(Routes.details, arguments: id)),
+          action: SnackBarAction(label: tr('عرض', 'View'), textColor: const Color(0xFF5EE6A0), onPressed: () => Navigator.of(context).pushNamed(Routes.details, arguments: id)),
           margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         ));
       }
@@ -79,11 +79,11 @@ class _BottomNav extends StatelessWidget {
   final int current;
   final ValueChanged<int> onTab;
   final VoidCallback onAdd;
-  static const _items = [
-    (Icons.home_outlined, Icons.home_rounded, 'الرئيسية'),
-    (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'فواتيري'),
-    (Icons.insights_outlined, Icons.insights_rounded, 'الإحصائيات'),
-    (Icons.person_outline_rounded, Icons.person_rounded, 'حسابي'),
+  static List<(IconData, IconData, String)> get _items => [
+    (Icons.home_outlined, Icons.home_rounded, tr('الرئيسية', 'Home')),
+    (Icons.receipt_long_outlined, Icons.receipt_long_rounded, tr('فواتيري', 'Invoices')),
+    (Icons.insights_outlined, Icons.insights_rounded, tr('الإحصائيات', 'Stats')),
+    (Icons.person_outline_rounded, Icons.person_rounded, tr('حسابي', 'Profile')),
   ];
 
   @override
@@ -131,7 +131,7 @@ class _BottomNav extends StatelessWidget {
           top: 0,
           child: Semantics(
             button: true,
-            label: 'إضافة فاتورة',
+            label: tr('إضافة فاتورة', 'Add invoice'),
             child: GestureDetector(
               onTap: onAdd,
               child: Container(
@@ -229,18 +229,18 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
             Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('إضافة فاتورة جديدة', style: AppText.h2),
-                  Text('اختر الطريقة المناسبة لك', style: AppText.caption),
+                  Text(tr('إضافة فاتورة جديدة', 'Add a new invoice'), style: AppText.h2),
+                  Text(tr('اختر الطريقة المناسبة لك', 'Choose how you’d like to add it'), style: AppText.caption),
                 ]),
               ),
               CircleIconButton(Icons.close_rounded, size: 38, iconSize: 20, bg: AppColors.bg, bordered: false, onTap: () => Navigator.of(ctx).pop()),
             ]),
             const SizedBox(height: 14),
-            opt(AddMethod.qr, Icons.qr_code_scanner_rounded, 'مسح رمز QR', 'تعبئة تلقائية لبيانات الفاتورة الضريبية', badge: 'الأسرع', primary: true),
-            opt(AddMethod.photo, Icons.photo_camera_outlined, 'تصوير الفاتورة', 'نحفظ نسخة واضحة مع بيانات الفاتورة'),
-            opt(AddMethod.upload, Icons.upload_file_outlined, 'رفع صورة الفاتورة', 'من المعرض أو لقطة شاشة لفاتورة إلكترونية'),
-            opt(AddMethod.manual, Icons.edit_note_rounded, 'إدخال يدوي', 'أدخل البيانات بنفسك خلال دقيقة'),
-            if (Premium.canUse(Feature.emailImport)) opt(AddMethod.email, Icons.mark_email_read_outlined, 'من الإيميل', 'فواتير نون وأمازون وجرير وإكسترا'),
+            opt(AddMethod.qr, Icons.qr_code_scanner_rounded, tr('مسح رمز QR', 'Scan QR code'), tr('تعبئة تلقائية لبيانات الفاتورة الضريبية', 'Fills in your tax invoice details automatically'), badge: tr('الأسرع', 'Fastest'), primary: true),
+            opt(AddMethod.photo, Icons.photo_camera_outlined, tr('تصوير الفاتورة', 'Take a photo'), tr('نحفظ نسخة واضحة مع بيانات الفاتورة', 'Keeps a clear copy with the invoice details')),
+            opt(AddMethod.upload, Icons.upload_file_outlined, tr('رفع صورة الفاتورة', 'Upload an image'), tr('من المعرض أو لقطة شاشة لفاتورة إلكترونية', 'From your photos, or a screenshot of an e-invoice')),
+            opt(AddMethod.manual, Icons.edit_note_rounded, tr('إدخال يدوي', 'Enter manually'), tr('أدخل البيانات بنفسك خلال دقيقة', 'Type in the details in about a minute')),
+            if (Premium.canUse(Feature.emailImport)) opt(AddMethod.email, Icons.mark_email_read_outlined, tr('من الإيميل', 'From email'), tr('فواتير نون وأمازون وجرير وإكسترا', 'noon, Amazon, Jarir and eXtra invoices')),
           ])),
         );
       },
@@ -280,7 +280,7 @@ Future<void> syncNow(BuildContext context) async {
   await cloud.pull();
   if (!context.mounted) return;
   final ok = cloud.lastError == null && !cloud.pending;
-  Device.toast(context, ok ? 'كل فواتيرك محفوظة في حسابك' : 'النت ضعيف — بنكمل المحاولة لحالنا', icon: ok ? Icons.cloud_done_rounded : Icons.cloud_off_outlined);
+  Device.toast(context, ok ? tr('كل فواتيرك محفوظة في حسابك', 'All your invoices are saved to your account') : tr('النت ضعيف — بنكمل المحاولة لحالنا', 'Weak connection — we’ll keep trying'), icon: ok ? Icons.cloud_done_rounded : Icons.cloud_off_outlined);
 }
 
 /// شريط يطلع بس لما فيه تعديلات ما وصلت للسيرفر (النت انقطع)، ويقول للمستخدم إنها محفوظة على جواله وبترتفع لحالها.
@@ -303,11 +303,11 @@ class SyncBanner extends StatelessWidget {
                 child: Row(children: [
                   const Icon(Icons.cloud_off_outlined, size: 20, color: AppColors.gold500),
                   const SizedBox(width: 8),
-                  Expanded(child: Text('النت مقطوع أو ضعيف: تعديلاتك محفوظة على جوالك، وبترتفع لحسابك لحالها', style: AppText.caption.copyWith(color: AppColors.textPrimary))),
+                  Expanded(child: Text(tr('النت مقطوع أو ضعيف: تعديلاتك محفوظة على جوالك، وبترتفع لحسابك لحالها', 'You’re offline or the connection is weak. Your changes are saved on this phone and will sync automatically.'), style: AppText.caption.copyWith(color: AppColors.textPrimary))),
                   TextButton(
                     onPressed: cloud.syncing ? null : () => syncNow(context),
                     style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
-                    child: Text(cloud.syncing ? '...' : 'حاول الحين'),
+                    child: Text(cloud.syncing ? '...' : tr('حاول الحين', 'Try now')),
                   ),
                 ]),
               ),
@@ -347,7 +347,7 @@ class HomeTab extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(DateTime.now().hour < 12 ? 'صباح الخير،' : 'مساء الخير،', style: AppText.caption),
+                      Text(DateTime.now().hour < 12 ? tr('صباح الخير،', 'Good morning,') : tr('مساء الخير،', 'Good evening,'), style: AppText.caption),
                       Text(store.displayName, style: AppText.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
                     ]),
                   ),
@@ -364,14 +364,14 @@ class HomeTab extends StatelessWidget {
                     const _SummaryCard(),
                     const SizedBox(height: 22),
                     Row(children: [
-                      _quick(Icons.qr_code_scanner_rounded, 'مسح QR', primary: true, onTap: () => startAdd(context, AddMethod.qr)),
-                      _quick(Icons.photo_camera_outlined, 'تصوير', onTap: () => startAdd(context, AddMethod.photo)),
-                      _quick(Icons.upload_file_outlined, 'رفع صورة', onTap: () => startAdd(context, AddMethod.upload)),
-                      _quick(Icons.edit_note_rounded, 'إدخال يدوي', onTap: () => startAdd(context, AddMethod.manual)),
+                      _quick(Icons.qr_code_scanner_rounded, tr('مسح QR', 'Scan QR'), primary: true, onTap: () => startAdd(context, AddMethod.qr)),
+                      _quick(Icons.photo_camera_outlined, tr('تصوير', 'Photo'), onTap: () => startAdd(context, AddMethod.photo)),
+                      _quick(Icons.upload_file_outlined, tr('رفع صورة', 'Upload'), onTap: () => startAdd(context, AddMethod.upload)),
+                      _quick(Icons.edit_note_rounded, tr('إدخال يدوي', 'Enter manually'), onTap: () => startAdd(context, AddMethod.manual)),
                     ]),
                     const SizedBox(height: 22),
                     if (expiring.isNotEmpty) ...[
-                      SectionHeader('تنتهي قريبًا', action: 'عرض الكل', onAction: () => onTab(1)),
+                      SectionHeader(tr('تنتهي قريبًا', 'Expiring soon'), action: tr('عرض الكل', 'View all'), onAction: () => onTab(1)),
                       const SizedBox(height: 12),
                       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         for (var i = 0; i < expiring.length; i++) ...[
@@ -381,16 +381,16 @@ class HomeTab extends StatelessWidget {
                       ]),
                       const SizedBox(height: 22),
                     ],
-                    SectionHeader('آخر الفواتير', action: recent.isEmpty ? null : 'عرض الكل', onAction: () => onTab(1)),
+                    SectionHeader(tr('آخر الفواتير', 'Recent invoices'), action: recent.isEmpty ? null : tr('عرض الكل', 'View all'), onAction: () => onTab(1)),
                     const SizedBox(height: 12),
                     AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: recent.isEmpty
                           ? EmptyState(
                               icon: Icons.receipt_long_outlined,
-                              title: 'ما أضفت أي فاتورة للحين',
-                              sub: 'امسح رمز QR في فاتورتك وخلها محفوظة هنا',
-                              action: 'إضافة فاتورة',
+                              title: tr('ما أضفت أي فاتورة للحين', 'No invoices yet'),
+                              sub: tr('امسح رمز QR في فاتورتك وخلها محفوظة هنا', 'Scan the QR code on your invoice to keep it here'),
+                              action: tr('إضافة فاتورة', 'Add invoice'),
                               onAction: () => showAddInvoiceSheet(context),
                             )
                           : Column(children: [
@@ -453,14 +453,14 @@ class _SummaryCard extends StatelessWidget {
             Row(children: [
               const Icon(Icons.verified_user_rounded, size: 18, color: Colors.white),
               const SizedBox(width: 6),
-              Expanded(child: Text('قيمة مشترياتك تحت الضمان', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.9)))),
+              Expanded(child: Text(tr('قيمة مشترياتك تحت الضمان', 'Value under warranty'), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.9)))),
               const SizedBox(width: 8),
               Container(
                 height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(13)),
-                child: Text(n == 1 ? 'منتج واحد' : '$n منتج', style: AppText.label.copyWith(color: Colors.white)),
+                child: Text(n == 1 ? tr('منتج واحد', '1 product') : tr('$n منتج', '$n products'), style: AppText.label.copyWith(color: Colors.white)),
               ),
             ]),
             TweenAnimationBuilder<double>(
@@ -475,11 +475,11 @@ class _SummaryCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                fit(stat(store.count(WarrantyStatus.active), 'ساري', const Color(0xFF5EE6A0))),
+                fit(stat(store.count(WarrantyStatus.active), tr('ساري', 'Active'), const Color(0xFF5EE6A0))),
                 sep(),
-                fit(stat(store.count(WarrantyStatus.expiring), 'ينتهي قريبًا', AppColors.gold500)),
+                fit(stat(store.count(WarrantyStatus.expiring), tr('ينتهي قريبًا', 'Expiring soon'), AppColors.gold500)),
                 sep(),
-                fit(stat(store.count(WarrantyStatus.expired), 'منتهي', const Color(0xFFFF8A8E))),
+                fit(stat(store.count(WarrantyStatus.expired), tr('منتهي', 'Expired'), const Color(0xFFFF8A8E))),
               ]),
             ),
           ]),
@@ -506,7 +506,7 @@ class _ExpiringCard extends StatelessWidget {
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: FittedBox(fit: BoxFit.scaleDown, child: StatusBadge(status: WarrantyStatus.expiring, label: left == 0 ? 'اليوم' : daysWord(left))),
+              child: FittedBox(fit: BoxFit.scaleDown, child: StatusBadge(status: WarrantyStatus.expiring, label: left == 0 ? tr('اليوم', 'Today') : daysWord(left))),
             ),
           ),
         ]),
@@ -516,7 +516,7 @@ class _ExpiringCard extends StatelessWidget {
         const SizedBox(height: 10),
         ProgressLine(value: (1 - left / p.totalDays).clamp(0.0, 1.0), color: AppColors.warning500, track: AppColors.warning50),
         const SizedBox(height: 6),
-        Text('ينتهي ${fmtDateShort(p.ends)}', style: AppText.caption.copyWith(fontSize: 11, height: 16 / 11, color: AppColors.textTertiary)),
+        Text(tr('ينتهي ${fmtDateShort(p.ends)}', 'Ends ${fmtDateShort(p.ends)}'), style: AppText.caption.copyWith(fontSize: 11, height: 16 / 11, color: AppColors.textTertiary)),
       ]),
     );
   }
@@ -546,7 +546,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
       _ => true,
     };
     final q = _q;
-    final okQ = q.isEmpty || [p.name, p.store, p.category, p.serial ?? '', p.invoiceNo ?? ''].any((s) => s.toLowerCase().contains(q.toLowerCase()));
+    final okQ = q.isEmpty || [p.name, p.store, p.category, label(p.category), p.serial ?? '', p.invoiceNo ?? ''].any((s) => s.toLowerCase().contains(q.toLowerCase()));
     return okFilter && okQ && (_category == null || p.category == _category);
   }
 
@@ -583,17 +583,17 @@ class _InvoicesTabState extends State<InvoicesTab> {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('فواتيري', style: AppText.h1),
-                      Text('${all.length} فاتورة · ${store.underWarranty} منتج تحت الضمان', style: AppText.caption),
+                      Text(tr('فواتيري', 'Invoices'), style: AppText.h1),
+                      Text(tr('${all.length} فاتورة · ${store.underWarranty} منتج تحت الضمان', '${nEn(all.length, 'invoice')} · ${nEn(store.underWarranty, 'product')} under warranty'), style: AppText.caption),
                     ]),
                   ),
                   PopupMenuButton<_Sort>(
-                    tooltip: 'ترتيب',
+                    tooltip: tr('ترتيب', 'Sort'),
                     initialValue: _sort,
                     onSelected: (v) => setState(() => _sort = v),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     itemBuilder: (_) => [
-                      for (final (v, l) in const [(_Sort.newest, 'الأحدث أولًا'), (_Sort.oldest, 'الأقدم أولًا'), (_Sort.priceHigh, 'الأعلى سعرًا'), (_Sort.endingSoon, 'الأقرب انتهاءً')])
+                      for (final (v, l) in [(_Sort.newest, tr('الأحدث أولًا', 'Newest first')), (_Sort.oldest, tr('الأقدم أولًا', 'Oldest first')), (_Sort.priceHigh, tr('الأعلى سعرًا', 'Highest price')), (_Sort.endingSoon, tr('الأقرب انتهاءً', 'Ending soonest'))])
                         PopupMenuItem(value: v, child: Row(children: [Icon(v == _sort ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: AppColors.primary600), const SizedBox(width: 10), Text(l, style: AppText.bodyMedium)])),
                     ],
                     child: IgnorePointer(child: CircleIconButton(Icons.swap_vert_rounded)),
@@ -615,12 +615,12 @@ class _InvoicesTabState extends State<InvoicesTab> {
                           inputFormatters: const [LatinDigitsFormatter()],
                           onChanged: (v) => setState(() => _q = v.trim()),
                           style: AppText.body,
-                          decoration: InputDecoration(border: InputBorder.none, isDense: true, hintText: 'ابحث باسم المنتج أو المتجر', hintStyle: AppText.body.copyWith(color: AppColors.textTertiary)),
+                          decoration: InputDecoration(border: InputBorder.none, isDense: true, hintText: tr('ابحث باسم المنتج أو المتجر', 'Search by product or store'), hintStyle: AppText.body.copyWith(color: AppColors.textTertiary)),
                         ),
                       ),
                       Container(width: 1, height: 22, color: AppColors.border),
                       PopupMenuButton<String?>(
-                        tooltip: 'الفئة',
+                        tooltip: tr('الفئة', 'Category'),
                         onSelected: (v) => setState(() => _category = v == '' ? null : v),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         itemBuilder: (_) => [
@@ -630,7 +630,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                               child: Row(children: [
                                 Icon((_category ?? '') == c ? Icons.check_circle_rounded : Icons.circle_outlined, size: 18, color: AppColors.primary600),
                                 const SizedBox(width: 10),
-                                Text(c.isEmpty ? 'كل الفئات' : c, style: AppText.bodyMedium),
+                                Text(c.isEmpty ? tr('كل الفئات', 'All categories') : label(c), style: AppText.bodyMedium),
                               ]),
                             ),
                         ],
@@ -641,13 +641,14 @@ class _InvoicesTabState extends State<InvoicesTab> {
                   const SizedBox(height: 12),
                   Row(children: [
                     for (final (i, l, c) in [
-                      (0, 'الكل', all.length),
-                      (1, 'ساري', store.count(WarrantyStatus.active)),
-                      (2, 'قريب', expiringCount),
-                      (3, 'منتهي', store.count(WarrantyStatus.expired)),
+                      (0, tr('الكل', 'All'), all.length),
+                      (1, tr('ساري', 'Active'), store.count(WarrantyStatus.active)),
+                      (2, tr('قريب', 'Expiring'), expiringCount),
+                      (3, tr('منتهي', 'Expired'), store.count(WarrantyStatus.expired)),
                     ]) ...[
                       if (i > 0) const SizedBox(width: 6),
-                      Expanded(child: SelectChip(l, count: c, selected: _filter == i, expand: true, onTap: () => setState(() => _filter = i))),
+                      // الكلمة الأطول تاخذ مكان أكبر
+                      Expanded(flex: l.length + 5, child: SelectChip(l, count: c, selected: _filter == i, expand: true, onTap: () => setState(() => _filter = i))),
                     ],
                   ]),
                 ]),
@@ -665,7 +666,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              attention.length == 1 ? 'منتج واحد ينتهي ضمانه خلال 30 يومًا' : attention.length == 2 ? 'منتجان ينتهي ضمانهما خلال 30 يومًا' : '${attention.length} منتجات ينتهي ضمانها خلال 30 يومًا',
+                              attention.length == 1 ? tr('منتج واحد ينتهي ضمانه خلال 30 يومًا', '1 product’s warranty ends within 30 days') : attention.length == 2 ? tr('منتجان ينتهي ضمانهما خلال 30 يومًا', '2 products’ warranties end within 30 days') : tr('${attention.length} منتجات ينتهي ضمانها خلال 30 يومًا', '${attention.length} products’ warranties end within 30 days'),
                               style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.warningText),
                             ),
                           ),
@@ -675,14 +676,14 @@ class _InvoicesTabState extends State<InvoicesTab> {
                     ],
                     if (groups.isEmpty)
                       all.isEmpty
-                          ? EmptyState(icon: Icons.receipt_long_outlined, title: 'ما عندك فواتير للحين', sub: 'أول فاتورة تضيفها بتظهر هنا', action: 'إضافة فاتورة', onAction: () => showAddInvoiceSheet(context))
-                          : const EmptyState(icon: Icons.search_off_rounded, title: 'ما فيه فواتير تطابق البحث', sub: 'جرّب كلمة ثانية أو غيّر الفلتر'),
+                          ? EmptyState(icon: Icons.receipt_long_outlined, title: tr('ما عندك فواتير للحين', 'No invoices yet'), sub: tr('أول فاتورة تضيفها بتظهر هنا', 'Your first invoice will show up here'), action: tr('إضافة فاتورة', 'Add invoice'), onAction: () => showAddInvoiceSheet(context))
+                          : EmptyState(icon: Icons.search_off_rounded, title: tr('ما فيه فواتير تطابق البحث', 'No matching invoices'), sub: tr('جرّب كلمة ثانية أو غيّر الفلتر', 'Try another word or change the filter')),
                     for (final e in groups.entries) ...[
                       if (e.key.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
                           child: Row(children: [
-                            Text(e.key == 'attention' ? 'يحتاج انتباهك' : e.key, style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600)),
+                            Text(e.key == 'attention' ? tr('يحتاج انتباهك', 'Needs attention') : e.key, style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600)),
                             const Spacer(),
                             if (e.key != 'attention') Money(e.value.fold(0.0, (s, p) => s + p.price), size: 12, weight: FontWeight.w600, color: AppColors.textSecondary, currencySize: 10),
                           ]),
@@ -726,7 +727,7 @@ class _StatsTabState extends State<StatsTab> {
     if (before <= 0) return '';
     final d = ((now - before) / before * 100).round();
     if (d.abs() > 400) return '';
-    return '${d.abs()}% ${d >= 0 ? 'أكثر من' : 'أقل من'} $label';
+    return '${d.abs()}% ${d >= 0 ? tr('أكثر من', 'more than') : tr('أقل من', 'less than')} $label';
   }
 
   @override
@@ -743,14 +744,14 @@ class _StatsTabState extends State<StatsTab> {
           final prevMonth = DateTime(_year, _month - 1);
           final compare = _yearly
               ? _compare(total, store.totalYear(_year - 1), '${_year - 1}')
-              : _compare(total, store.totalMonth(prevMonth.year, prevMonth.month), arMonths[prevMonth.month - 1]);
-          final up = compare.contains('أكثر');
+              : _compare(total, store.totalMonth(prevMonth.year, prevMonth.month), monthNames[prevMonth.month - 1]);
+          final up = compare.contains(tr('أكثر', 'more'));
           final cats = store.categoryShare(items);
           // التفاصيل (الفئات والمتاجر بالمبالغ والمتوسطات) ميزة مدفوعة لاحقًا — حاليًا كل شي مجاني
           final full = Premium.canUse(Feature.spendingReport);
           final catRows = full ? store.byCategory(items) : const <SpendRow>[];
           final storeRows = full ? store.byStore(items) : const <SpendRow>[];
-          final period = _yearly ? '$_year' : '${arMonths[_month - 1]} $_year';
+          final period = _yearly ? '$_year' : '${monthNames[_month - 1]} $_year';
           return SafeArea(
             bottom: false,
             child: Column(children: [
@@ -759,12 +760,12 @@ class _StatsTabState extends State<StatsTab> {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('الإحصائيات', style: AppText.h1),
-                      Text('ملخص مشترياتك وضماناتك', style: AppText.caption),
+                      Text(tr('الإحصائيات', 'Stats'), style: AppText.h1),
+                      Text(tr('ملخص مشترياتك وضماناتك', 'Your purchases and warranties at a glance'), style: AppText.caption),
                     ]),
                   ),
                   PopupMenuButton<int>(
-                    tooltip: 'السنة',
+                    tooltip: tr('السنة', 'Year'),
                     onSelected: (y) => setState(() {
                       _year = y;
                       _month = y == today.year ? today.month : 12;
@@ -793,7 +794,7 @@ class _StatsTabState extends State<StatsTab> {
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
                       child: Row(children: [
-                        for (final (i, l) in const [(0, 'شهري'), (1, 'سنوي')])
+                        for (final (i, l) in [(0, tr('شهري', 'Monthly')), (1, tr('سنوي', 'Yearly'))])
                           Expanded(
                             child: GestureDetector(
                               onTap: () => setState(() => _yearly = i == 1),
@@ -813,7 +814,7 @@ class _StatsTabState extends State<StatsTab> {
                         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(_yearly ? 'إجمالي المشتريات في $_year' : 'مشتريات $period', style: AppText.caption),
+                              Text(_yearly ? tr('إجمالي المشتريات في $_year', 'Total purchases in $_year') : tr('مشتريات $period', 'Purchases in $period'), style: AppText.caption),
                               Money(total, size: 28, currencySize: 13),
                             ]),
                           ),
@@ -861,7 +862,10 @@ class _StatsTabState extends State<StatsTab> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      arMonthsShort[i],
+                                      monthNamesShort[i],
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.visible,
                                       style: AppText.label.copyWith(
                                         fontSize: 9,
                                         height: 12 / 9,
@@ -875,19 +879,19 @@ class _StatsTabState extends State<StatsTab> {
                           ]),
                         ),
                         const SizedBox(height: 4),
-                        Text('اضغط على أي شهر لعرض تفاصيله', style: AppText.caption.copyWith(fontSize: 11, color: AppColors.textTertiary)),
+                        Text(tr('اضغط على أي شهر لعرض تفاصيله', 'Tap any month to see its details'), style: AppText.caption.copyWith(fontSize: 11, color: AppColors.textTertiary)),
                         const SizedBox(height: 10),
                         Row(children: [
-                          Expanded(child: _kpi(Icons.account_balance_outlined, 'الضريبة المدفوعة', Money(vat, size: 16, color: AppColors.goldText), AppColors.gold100, AppColors.gold700)),
+                          Expanded(child: _kpi(Icons.account_balance_outlined, tr('الضريبة المدفوعة', 'VAT paid'), Money(vat, size: 16, color: AppColors.goldText), AppColors.gold100, AppColors.gold700)),
                           const SizedBox(width: 8),
-                          Expanded(child: _kpi(Icons.receipt_long_outlined, 'عدد الفواتير', Text(items.length == 1 ? 'فاتورة واحدة' : '${items.length} فاتورة', style: AppText.title.copyWith(fontSize: 16, color: AppColors.primary800)), AppColors.primary50, AppColors.primary700)),
+                          Expanded(child: _kpi(Icons.receipt_long_outlined, tr('عدد الفواتير', 'Invoices'), Text(items.length == 1 ? tr('فاتورة واحدة', '1 invoice') : tr('${items.length} فاتورة', nEn(items.length, 'invoice')), style: AppText.title.copyWith(fontSize: 16, color: AppColors.primary800)), AppColors.primary50, AppColors.primary700)),
                         ]),
                         if (full && _yearly && total > 0) ...[
                           const SizedBox(height: 8),
                           Row(children: [
-                            Expanded(child: _kpi(Icons.calendar_month_outlined, 'متوسط الشهر', Money(store.monthlyAverage(_year), size: 16, color: AppColors.primary800), AppColors.primary50, AppColors.primary700)),
+                            Expanded(child: _kpi(Icons.calendar_month_outlined, tr('متوسط الشهر', 'Monthly average'), Money(store.monthlyAverage(_year), size: 16, color: AppColors.primary800), AppColors.primary50, AppColors.primary700)),
                             const SizedBox(width: 8),
-                            Expanded(child: _kpi(Icons.shopping_bag_outlined, 'متوسط الفاتورة', Money(total / items.length, size: 16, color: AppColors.primary800), AppColors.primary50, AppColors.primary700)),
+                            Expanded(child: _kpi(Icons.shopping_bag_outlined, tr('متوسط الفاتورة', 'Average invoice'), Money(total / items.length, size: 16, color: AppColors.primary800), AppColors.primary50, AppColors.primary700)),
                           ]),
                         ],
                       ]),
@@ -895,10 +899,10 @@ class _StatsTabState extends State<StatsTab> {
                     const SizedBox(height: 14),
                     AppCard(
                       child: Column(children: [
-                        Row(children: [Text('حسب الفئة', style: AppText.title), const Spacer(), Text(period, style: AppText.caption.copyWith(color: AppColors.textTertiary))]),
+                        Row(children: [Text(tr('حسب الفئة', 'By category'), style: AppText.title), const Spacer(), Text(period, style: AppText.caption.copyWith(color: AppColors.textTertiary))]),
                         const SizedBox(height: 12),
                         if (cats.isEmpty)
-                          const EmptyState(icon: Icons.donut_large_rounded, title: 'ما فيه مشتريات في هذي الفترة')
+                          EmptyState(icon: Icons.donut_large_rounded, title: tr('ما فيه مشتريات في هذي الفترة', 'No purchases in this period'))
                         else
                           Row(children: [
                             SizedBox(
@@ -907,9 +911,9 @@ class _StatsTabState extends State<StatsTab> {
                               child: Stack(alignment: Alignment.center, children: [
                                 Positioned.fill(child: CustomPaint(painter: DonutPainter([for (final c in cats) (c.$2, c.$3)]))),
                                 Column(mainAxisSize: MainAxisSize.min, children: [
-                                  Text(cats.length == 1 ? 'فئة واحدة' : '${cats.length} فئات', style: AppText.label.copyWith(fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                                  Text(cats.length == 1 ? tr('فئة واحدة', '1 category') : tr('${cats.length} فئات', '${cats.length} categories'), style: AppText.label.copyWith(fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
                                   Text('${(cats.first.$2 * 100).round()}%', style: AppText.h2.copyWith(fontSize: 22, height: 1.25)),
-                                  Text(cats.first.$1, style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                                  Text(label(cats.first.$1), style: AppText.label.copyWith(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
                                 ]),
                               ]),
                             ),
@@ -922,7 +926,7 @@ class _StatsTabState extends State<StatsTab> {
                                     child: Row(children: [
                                       Container(width: 10, height: 10, decoration: BoxDecoration(color: c.$3, borderRadius: BorderRadius.circular(3))),
                                       const SizedBox(width: 8),
-                                      Expanded(child: Text(c.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(color: AppColors.textPrimary))),
+                                      Expanded(child: Text(label(c.$1), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(color: AppColors.textPrimary))),
                                       Text('${(c.$2 * 100).round()}%', style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
                                     ]),
                                   ),
@@ -942,7 +946,7 @@ class _StatsTabState extends State<StatsTab> {
                       AppCard(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                         child: Column(children: [
-                          Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Row(children: [Text('حسب المتجر', style: AppText.title), const Spacer(), Text(period, style: AppText.caption.copyWith(color: AppColors.textTertiary))])),
+                          Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Row(children: [Text(tr('حسب المتجر', 'By store'), style: AppText.title), const Spacer(), Text(period, style: AppText.caption.copyWith(color: AppColors.textTertiary))])),
                           for (final (i, r) in (_allStores ? storeRows : storeRows.take(_rowsShown)).indexed) _barRow(r, const [Tone.primary, Tone.gold, Tone.indigo][i % 3].fg, storeRows.first.total, icon: Icons.storefront_outlined),
                           if (storeRows.length > _rowsShown) _showAll(_allStores, storeRows.length, () => setState(() => _allStores = !_allStores)),
                           const SizedBox(height: 4),
@@ -950,20 +954,20 @@ class _StatsTabState extends State<StatsTab> {
                       ),
                     ],
                     const SizedBox(height: 14),
-                    AppButton('نسخ ملخص التقرير', kind: ButtonKind.outline, icon: Icons.content_copy_rounded, onPressed: () {
-                      final b = StringBuffer('تقرير ضماني — $period\n')
-                        ..writeln('إجمالي المشتريات: ${fmt(total)} ر.س')
-                        ..writeln('الضريبة المدفوعة: ${fmt(vat)} ر.س')
-                        ..writeln('عدد الفواتير: ${items.length}');
-                      if (catRows.isNotEmpty) b.writeln('\nحسب الفئة:');
+                    AppButton(tr('نسخ ملخص التقرير', 'Copy report summary'), kind: ButtonKind.outline, icon: Icons.content_copy_rounded, onPressed: () {
+                      final b = StringBuffer(tr('تقرير ضماني — $period\n', 'Damani report — $period\n'))
+                        ..writeln(tr('إجمالي المشتريات: ${fmt(total)} ر.س', 'Total purchases: ${fmt(total)} SAR'))
+                        ..writeln(tr('الضريبة المدفوعة: ${fmt(vat)} ر.س', 'VAT paid: ${fmt(vat)} SAR'))
+                        ..writeln(tr('عدد الفواتير: ${items.length}', 'Invoices: ${items.length}'));
+                      if (catRows.isNotEmpty) b.writeln(tr('\nحسب الفئة:', '\nBy category:'));
                       for (final r in catRows) {
-                        b.writeln('• ${r.name}: ${fmt(r.total)} ر.س (${(r.share * 100).round()}%)');
+                        b.writeln(tr('• ${r.name}: ${fmt(r.total)} ر.س (${(r.share * 100).round()}%)', '• ${label(r.name)}: ${fmt(r.total)} SAR (${(r.share * 100).round()}%)'));
                       }
-                      if (storeRows.isNotEmpty) b.writeln('\nحسب المتجر:');
+                      if (storeRows.isNotEmpty) b.writeln(tr('\nحسب المتجر:', '\nBy store:'));
                       for (final r in storeRows) {
-                        b.writeln('• ${r.name}: ${fmt(r.total)} ر.س · ${r.count} فاتورة');
+                        b.writeln(tr('• ${r.name}: ${fmt(r.total)} ر.س · ${r.count} فاتورة', '• ${label(r.name)}: ${fmt(r.total)} SAR · ${nEn(r.count, 'invoice')}'));
                       }
-                      Device.copy(context, b.toString(), message: 'تم نسخ ملخص التقرير');
+                      Device.copy(context, b.toString(), message: tr('تم نسخ ملخص التقرير', 'Report summary copied'));
                     }),
                   ],
                 ),
@@ -992,8 +996,8 @@ class _StatsTabState extends State<StatsTab> {
             Expanded(
               child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: r.name, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
-                  TextSpan(text: '  ${r.count == 1 ? 'فاتورة' : '${r.count} فواتير'} · ${(r.share * 100).round()}%', style: AppText.caption.copyWith(fontSize: 11, color: AppColors.textTertiary)),
+                  TextSpan(text: label(r.name), style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+                  TextSpan(text: '  ${r.count == 1 ? tr('فاتورة', '1 invoice') : tr('${r.count} فواتير', '${r.count} invoices')} · ${(r.share * 100).round()}%', style: AppText.caption.copyWith(fontSize: 11, color: AppColors.textTertiary)),
                 ]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1012,7 +1016,7 @@ class _StatsTabState extends State<StatsTab> {
         child: TextButton.icon(
           onPressed: onTap,
           icon: Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 18),
-          label: Text(open ? 'عرض أقل' : 'عرض الكل ($n)', style: AppText.captionMedium.copyWith(color: AppColors.primary700)),
+          label: Text(open ? tr('عرض أقل', 'Show less') : tr('عرض الكل ($n)', 'View all ($n)'), style: AppText.captionMedium.copyWith(color: AppColors.primary700)),
         ),
       );
 }
@@ -1030,7 +1034,7 @@ class ProfileTab extends StatelessWidget {
           title: Text(title, style: AppText.h3),
           content: Text(body, style: AppText.body),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('إلغاء', 'Cancel'))),
             TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action, style: TextStyle(color: danger ? AppColors.danger500 : AppColors.primary600, fontWeight: FontWeight.w700))),
           ],
         ),
@@ -1041,7 +1045,7 @@ class ProfileTab extends StatelessWidget {
   Future<void> _verifyEmail(BuildContext context) async {
     try {
       if (await Cloud.instance.checkVerified()) {
-        if (context.mounted) Device.toast(context, 'تم تأكيد إيميلك');
+        if (context.mounted) Device.toast(context, tr('تم تأكيد إيميلك', 'Your email is verified'));
         return;
       }
     } catch (e) {
@@ -1050,11 +1054,11 @@ class ProfileTab extends StatelessWidget {
     }
     if (!context.mounted) return;
     final email = Cloud.instance.user?.email ?? '';
-    final resend = await _confirm(context, 'ما تأكد للحين', 'افتح الإيميل اللي أرسلناه لـ $email واضغط الرابط اللي فيه، وبعدها ارجع واضغط «أكّد إيميلك». ما لقيته؟ شوف مجلد الرسائل غير المرغوب فيها (Spam).', 'أرسله مرة ثانية');
+    final resend = await _confirm(context, tr('ما تأكد للحين', 'Not verified yet'), tr('افتح الإيميل اللي أرسلناه لـ $email واضغط الرابط اللي فيه، وبعدها ارجع واضغط «أكّد إيميلك». ما لقيته؟ شوف مجلد الرسائل غير المرغوب فيها (Spam).', 'Open the email we sent to $email and tap the link in it, then come back and tap “Verify your email”. Can’t find it? Check your spam folder.'), tr('أرسله مرة ثانية', 'Send again'));
     if (!resend || !context.mounted) return;
     try {
       await Cloud.instance.resendVerification();
-      if (context.mounted) Device.toast(context, 'أرسلنا الرابط مرة ثانية');
+      if (context.mounted) Device.toast(context, tr('أرسلنا الرابط مرة ثانية', 'We sent the link again'));
     } catch (e) {
       if (context.mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
     }
@@ -1066,11 +1070,11 @@ class ProfileTab extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: Text('تعديل الاسم', style: AppText.h3),
-        content: TextField(controller: c, autofocus: true, maxLength: TextLimits.name, inputFormatters: const [LatinDigitsFormatter()], style: AppText.bodyMedium, decoration: const InputDecoration(hintText: 'اسمك', counterText: ''), onSubmitted: (v) => Navigator.of(ctx).pop(v)),
+        title: Text(tr('تعديل الاسم', 'Edit name'), style: AppText.h3),
+        content: TextField(controller: c, autofocus: true, maxLength: TextLimits.name, inputFormatters: const [LatinDigitsFormatter()], style: AppText.bodyMedium, decoration: InputDecoration(hintText: tr('اسمك', 'Your name'), counterText: ''), onSubmitted: (v) => Navigator.of(ctx).pop(v)),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: const Text('حفظ')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('إلغاء', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: Text(tr('حفظ', 'Save'))),
         ],
       ),
     );
@@ -1114,7 +1118,7 @@ class ProfileTab extends StatelessWidget {
                         if (cloud.signedIn)
                           Text(cloud.user?.email ?? '', textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85)))
                         else
-                          Text(cloud.enabled ? 'بدون حساب — على هذا الجوال' : 'على هذا الجوال', style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
+                          Text(cloud.enabled ? tr('بدون حساب — على هذا الجوال', 'No account — on this phone only') : tr('على هذا الجوال', 'On this phone'), style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
                       ]),
                     ),
                     CircleIconButton(Icons.edit_outlined, size: 40, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false, onTap: () => _editName(context)),
@@ -1131,11 +1135,11 @@ class ProfileTab extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), boxShadow: AppShadows.card),
                 child: Row(children: [
-                  stat('${store.products.length}', 'فاتورة'),
+                  stat('${store.products.length}', tr('فاتورة', 'Invoices')),
                   Container(width: 1, height: 34, color: AppColors.divider),
-                  stat('${store.underWarranty}', 'ضمان ساري'),
+                  stat('${store.underWarranty}', tr('ضمان ساري', 'Active warranties')),
                   Container(width: 1, height: 34, color: AppColors.divider),
-                  stat('${store.openClaims}', 'طلب صيانة'),
+                  stat('${store.openClaims}', tr('طلب صيانة', 'Repair requests')),
                 ]),
               ),
             ),
@@ -1144,69 +1148,69 @@ class ProfileTab extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Column(children: [
-            _group('البيانات والأمان', [
+            _group(tr('البيانات والأمان', 'Data & security'), [
               if (cloud.signedIn && !cloud.emailVerified)
-                _tile(Icons.mark_email_unread_outlined, 'أكّد إيميلك', tone: Tone.warning, sub: 'اضغط الرابط اللي وصلك على إيميلك، وبعدها اضغط هنا', onTap: () => _verifyEmail(context)),
+                _tile(Icons.mark_email_unread_outlined, tr('أكّد إيميلك', 'Verify your email'), tone: Tone.warning, sub: tr('اضغط الرابط اللي وصلك على إيميلك، وبعدها اضغط هنا', 'Tap the link we emailed you, then tap here'), onTap: () => _verifyEmail(context)),
               if (cloud.signedIn)
-                _tile(cloud.lastError != null ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, 'الحفظ السحابي',
+                _tile(cloud.lastError != null ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, tr('الحفظ السحابي', 'Cloud backup'),
                     sub: cloud.syncing
-                        ? 'جاري المزامنة...'
+                        ? tr('جاري المزامنة...', 'Syncing...')
                         : cloud.lastError != null || cloud.pending
-                            ? 'فيه تعديلات ما ارتفعت — اضغط للمحاولة'
+                            ? tr('فيه تعديلات ما ارتفعت — اضغط للمحاولة', 'Some changes haven’t synced — tap to retry')
                             : cloud.lastSync != null
-                                ? 'آخر مزامنة ${fmtTime(cloud.lastSync!)} · ${store.products.length} فاتورة'
-                                : '${store.products.length} فاتورة',
+                                ? tr('آخر مزامنة ${fmtTime(cloud.lastSync!)} · ${store.products.length} فاتورة', 'Last synced ${fmtTime(cloud.lastSync!)} · ${nEn(store.products.length, 'invoice')}')
+                                : tr('${store.products.length} فاتورة', nEn(store.products.length, 'invoice')),
                     onTap: cloud.syncing ? null : () => syncNow(context)),
               if (cloud.signedIn && cloud.imagesEnabled)
-                _tile(cloud.imagesUnavailable ? Icons.hide_image_outlined : Icons.photo_library_outlined, 'نسخة الصور',
+                _tile(cloud.imagesUnavailable ? Icons.hide_image_outlined : Icons.photo_library_outlined, tr('نسخة الصور', 'Photo backup'),
                     sub: !cloud.emailVerified
-                        ? 'تشتغل بعد ما تأكّد إيميلك — صورك محفوظة على جوالك'
+                        ? tr('تشتغل بعد ما تأكّد إيميلك — صورك محفوظة على جوالك', 'Starts once you verify your email — your photos are saved on this phone')
                         : cloud.imagesUnavailable
-                        ? 'غير مفعّلة بعد — صورك محفوظة على جوالك'
+                        ? tr('غير مفعّلة بعد — صورك محفوظة على جوالك', 'Not available yet — your photos are saved on this phone')
                         : cloud.imagesPending > 0
-                            ? '${cloud.imagesPending} صورة بانتظار الرفع'
+                            ? tr('${cloud.imagesPending} صورة بانتظار الرفع', '${nEn(cloud.imagesPending, 'photo')} waiting to upload')
                             : cloud.imagesBackedUp == 0
-                                ? 'صور فواتيرك ترتفع لحسابك تلقائيًا'
-                                : '${cloud.imagesBackedUp} صورة محفوظة في حسابك',
+                                ? tr('صور فواتيرك ترتفع لحسابك تلقائيًا', 'Your invoice photos upload to your account automatically')
+                                : tr('${cloud.imagesBackedUp} صورة محفوظة في حسابك', '${nEn(cloud.imagesBackedUp, 'photo')} saved to your account'),
                     onTap: () => cloud.syncImages()),
               if (!cloud.signedIn && cloud.enabled)
-                _tile(Icons.cloud_upload_outlined, 'احفظ فواتيرك في السحابة', sub: 'سجّل بإيميلك وترجع فواتيرك لو غيّرت جوالك', onTap: () => Navigator.of(context).pushNamed(Routes.login))
+                _tile(Icons.cloud_upload_outlined, tr('احفظ فواتيرك في السحابة', 'Back up your invoices'), sub: tr('سجّل بإيميلك وترجع فواتيرك لو غيّرت جوالك', 'Sign up with your email to get your invoices back if you change phones'), onTap: () => Navigator.of(context).pushNamed(Routes.login))
               else if (!cloud.signedIn)
-                _tile(Icons.phone_android_rounded, 'بياناتك محفوظة على جوالك', sub: '${store.products.length} فاتورة · تُحفظ تلقائيًا'),
-              _tile(Icons.fingerprint_rounded, 'قفل التطبيق بالبصمة', sub: 'يُطلب عند فتح التطبيق', toggle: store.biometric, onToggle: (v) async {
+                _tile(Icons.phone_android_rounded, tr('بياناتك محفوظة على جوالك', 'Your data is saved on this phone'), sub: tr('${store.products.length} فاتورة · تُحفظ تلقائيًا', '${nEn(store.products.length, 'invoice')} · saved automatically')),
+              _tile(Icons.fingerprint_rounded, tr('قفل التطبيق بالبصمة', 'Biometric app lock'), sub: tr('يُطلب عند فتح التطبيق', 'Asked for when you open the app'), toggle: store.biometric, onToggle: (v) async {
                 if (!await AppLock.available()) {
-                  if (context.mounted) Device.toast(context, 'جهازك ما يدعم القفل بالبصمة', icon: Icons.error_outline_rounded);
+                  if (context.mounted) Device.toast(context, tr('جهازك ما يدعم القفل بالبصمة', 'This phone doesn’t support biometric lock'), icon: Icons.error_outline_rounded);
                   return;
                 }
-                if (await AppLock.authenticate(v ? 'تأكيد تفعيل القفل' : 'تأكيد إيقاف القفل')) store.setBiometric(v);
+                if (await AppLock.authenticate(v ? tr('تأكيد تفعيل القفل', 'Confirm turning on the app lock') : tr('تأكيد إيقاف القفل', 'Confirm turning off the app lock'))) store.setBiometric(v);
               }),
-              _tile(Icons.backup_outlined, 'حفظ نسخة احتياطية', sub: 'فواتيرك ومصاريفك وصورها في ملف واحد', onTap: () async {
-                if (!await _confirm(context, 'حفظ نسخة احتياطية؟', 'الملف فيه كل فواتيرك ومصاريفك وصورها، وأي أحد يوصل له يقدر يقراه. احفظه في مكان خاص فيك، ولا ترسله لأحد.', 'حفظ')) return;
+              _tile(Icons.backup_outlined, tr('حفظ نسخة احتياطية', 'Save a backup'), sub: tr('فواتيرك ومصاريفك وصورها في ملف واحد', 'Your invoices, expenses and photos in one file'), onTap: () async {
+                if (!await _confirm(context, tr('حفظ نسخة احتياطية؟', 'Save a backup?'), tr('الملف فيه كل فواتيرك ومصاريفك وصورها، وأي أحد يوصل له يقدر يقراه. احفظه في مكان خاص فيك، ولا ترسله لأحد.', 'The file contains all your invoices, expenses and photos, and anyone who gets it can read it. Keep it somewhere private and don’t send it to anyone.'), tr('حفظ', 'Save'))) return;
                 final ok = await Backup.export();
-                if (!ok && context.mounted) Device.toast(context, 'ما قدرنا نجهز النسخة، حاول مرة ثانية', icon: Icons.error_outline_rounded);
+                if (!ok && context.mounted) Device.toast(context, tr('ما قدرنا نجهز النسخة، حاول مرة ثانية', 'We couldn’t create the backup. Please try again.'), icon: Icons.error_outline_rounded);
               }),
-              _tile(Icons.settings_backup_restore_rounded, 'استرجاع نسخة احتياطية', last: store.ownerUid != null, onTap: () async {
-                if (!await _confirm(context, 'استرجاع نسخة احتياطية؟', cloud.signedIn ? 'بنستبدل فواتيرك ومصاريفك الحالية (هنا وفي حسابك) باللي في الملف.' : 'بنستبدل فواتيرك ومصاريفك الحالية باللي في الملف.', 'اختيار الملف')) return;
+              _tile(Icons.settings_backup_restore_rounded, tr('استرجاع نسخة احتياطية', 'Restore a backup'), last: store.ownerUid != null, onTap: () async {
+                if (!await _confirm(context, tr('استرجاع نسخة احتياطية؟', 'Restore a backup?'), cloud.signedIn ? tr('بنستبدل فواتيرك ومصاريفك الحالية (هنا وفي حسابك) باللي في الملف.', 'Your current invoices and expenses (here and in your account) will be replaced with the ones in the file.') : tr('بنستبدل فواتيرك ومصاريفك الحالية باللي في الملف.', 'Your current invoices and expenses will be replaced with the ones in the file.'), tr('اختيار الملف', 'Choose file'))) return;
                 try {
                   final n = await Backup.import();
-                  if (n != null && context.mounted) Device.toast(context, 'تم استرجاع ${n == 1 ? 'فاتورة واحدة' : '$n فاتورة'}');
+                  if (n != null && context.mounted) Device.toast(context, tr('تم استرجاع ${n == 1 ? tr('فاتورة واحدة', '1 invoice') : '$n فاتورة'}', '${nEn(n, 'invoice')} restored'));
                 } on BackupError catch (e) {
                   if (context.mounted) Device.toast(context, e.message, icon: Icons.error_outline_rounded);
                 }
               }),
               // لمن بدون حساب بس: مع حساب كانت تحذف فواتيره الحقيقية من السحابة
               if (store.ownerUid == null)
-                _tile(Icons.restart_alt_rounded, 'استرجاع البيانات التجريبية', tone: Tone.gold, last: true, onTap: () async {
-                  if (await _confirm(context, 'استرجاع البيانات التجريبية؟', 'بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'استرجاع', danger: true)) store.resetDemo();
+                _tile(Icons.restart_alt_rounded, tr('استرجاع البيانات التجريبية', 'Restore sample data'), tone: Tone.gold, last: true, onTap: () async {
+                  if (await _confirm(context, tr('استرجاع البيانات التجريبية؟', 'Restore sample data?'), tr('بنستبدل فواتيرك الحالية بالفواتير التجريبية.', 'Your current invoices will be replaced with sample invoices.'), tr('استرجاع', 'Restore'), danger: true)) store.resetDemo();
                 }),
             ]),
-            _group('التفضيلات', [
-              _tile(Icons.notifications_none_rounded, 'التنبيهات', tone: Tone.gold, sub: Reminders.supported ? 'تذكير قبل انتهاء الضمان ومهلة الاسترجاع' : null, value: reminders == 1 ? 'منتج واحد' : '$reminders منتج', onTap: () {
+            _group(tr('التفضيلات', 'Preferences'), [
+              _tile(Icons.notifications_none_rounded, tr('التنبيهات', 'Reminders'), tone: Tone.gold, sub: Reminders.supported ? tr('تذكير قبل انتهاء الضمان ومهلة الاسترجاع', 'Before a warranty or return period ends') : null, value: reminders == 1 ? tr('منتج واحد', '1 product') : tr('$reminders منتج', '$reminders products'), onTap: () {
                 Reminders.requestPermission();
                 Navigator.of(context).pushNamed(Routes.notifications);
               }),
               if (Reminders.supported)
-                _tile(Icons.notifications_active_outlined, 'جرّب التنبيه', tone: Tone.gold, sub: 'يوصلك إشعار بعد 10 ثواني — اطلع من التطبيق أو اقفل الجوال', onTap: () async {
+                _tile(Icons.notifications_active_outlined, tr('جرّب التنبيه', 'Test a reminder'), tone: Tone.gold, sub: tr('يوصلك إشعار بعد 10 ثواني — اطلع من التطبيق أو اقفل الجوال', 'You’ll get a notification in 10 seconds — leave the app or lock your phone'), onTap: () async {
                   try {
                     Limits.testNotice.hit();
                   } on RateLimited catch (e) {
@@ -1215,34 +1219,34 @@ class ProfileTab extends StatelessWidget {
                   }
                   final ok = await Reminders.sendTest(store.products);
                   if (!context.mounted) return;
-                  Device.toast(context, ok ? 'بيوصلك الإشعار بعد 10 ثواني' : 'فعّل الإشعارات لضماني من الإعدادات', icon: ok ? Icons.notifications_active_outlined : Icons.error_outline_rounded);
+                  Device.toast(context, ok ? tr('بيوصلك الإشعار بعد 10 ثواني', 'You’ll get the notification in 10 seconds') : tr('فعّل الإشعارات لضماني من الإعدادات', 'Turn on notifications for Damani in Settings'), icon: ok ? Icons.notifications_active_outlined : Icons.error_outline_rounded);
                 }),
-              _tile(Icons.dark_mode_outlined, 'المظهر', tone: Tone.indigo, value: _themeLabels[store.themeMode], onTap: () => _pickTheme(context)),
-              _tile(Icons.language_rounded, 'اللغة', tone: Tone.sky, value: 'العربية', last: true),
+              _tile(Icons.dark_mode_outlined, tr('المظهر', 'Appearance'), tone: Tone.indigo, value: _themeLabels[store.themeMode], onTap: () => _pickTheme(context)),
+              _tile(Icons.language_rounded, tr('اللغة', 'Language'), tone: Tone.sky, value: tr('العربية', 'English'), last: true, onTap: () => _pickLanguage(context)),
             ]),
-            _group('المساعدة', [
-              _tile(Icons.support_agent_rounded, 'تواصل معنا', onTap: Device.support),
-              _tile(Icons.info_outline_rounded, 'عن ضماني', value: 'الإصدار 1.0', onTap: () => showAboutDialog(
+            _group(tr('المساعدة', 'Help'), [
+              _tile(Icons.support_agent_rounded, tr('تواصل معنا', 'Contact us'), onTap: Device.support),
+              _tile(Icons.info_outline_rounded, tr('عن ضماني', 'About Damani'), value: tr('الإصدار 1.0', 'Version 1.0'), onTap: () => showAboutDialog(
                     context: context,
-                    applicationName: 'ضماني',
+                    applicationName: tr('ضماني', 'Damani'),
                     applicationVersion: '1.0.0',
                     applicationIcon: const ShieldLogo(size: 44),
-                    children: [Text('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', style: AppText.caption.copyWith(height: 1.7))],
+                    children: [Text(tr('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', 'Never lose an invoice. Never miss a warranty.\n\nAndroid App Development course project — Qassim University, Applied College in Unaizah.\nIbrahim Naeem Alaboudi · Ali Ibrahim Aladl\nSupervised by Dr. Abdulaziz Albaqami'), style: AppText.caption.copyWith(height: 1.7))],
                   )),
-              _tile(Icons.delete_outline_rounded, 'حذف كل الفواتير', danger: true, onTap: () async {
-                if (await _confirm(context, 'حذف كل الفواتير؟', cloud.signedIn ? 'بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جوالك ومن حسابك في السحابة، وما تقدر ترجعها.' : 'بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جهازك، وما تقدر ترجعها.', 'حذف', danger: true)) store.clearAll();
+              _tile(Icons.delete_outline_rounded, tr('حذف كل الفواتير', 'Delete all invoices'), danger: true, onTap: () async {
+                if (await _confirm(context, tr('حذف كل الفواتير؟', 'Delete all invoices?'), cloud.signedIn ? tr('بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جوالك ومن حسابك في السحابة، وما تقدر ترجعها.', 'All invoices, warranty requests and expenses will be deleted from this phone and from your cloud account. This can’t be undone.') : tr('بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جهازك، وما تقدر ترجعها.', 'All invoices, warranty requests and expenses will be deleted from this phone. This can’t be undone.'), tr('حذف', 'Delete'), danger: true)) store.clearAll();
               }),
               if (cloud.signedIn)
-                _tile(Icons.person_remove_outlined, 'حذف الحساب', danger: true, onTap: () => _deleteAccount(context)),
-              _tile(Icons.logout_rounded, 'تسجيل الخروج', danger: true, last: true, onTap: () async {
+                _tile(Icons.person_remove_outlined, tr('حذف الحساب', 'Delete account'), danger: true, onTap: () => _deleteAccount(context)),
+              _tile(Icons.logout_rounded, tr('تسجيل الخروج', 'Sign out'), danger: true, last: true, onTap: () async {
                 // بيانات حساب (حتى لو جلسته انتهت لحالها): تنمسح من الجوال، وإلا يشوفها اللي يدخل بعده «بدون حساب»
                 if (cloud.signedIn || store.ownerUid != null) {
-                  if (!await _confirm(context, 'تسجيل الخروج؟', 'فواتيرك محفوظة في حسابك وبتنمسح من هذا الجوال، وترجع لما تسجّل دخول. الصور ما تنحفظ في السحابة، فاحفظ نسخة احتياطية إذا تبيها.', 'خروج', danger: true)) return;
+                  if (!await _confirm(context, tr('تسجيل الخروج؟', 'Sign out?'), tr('فواتيرك محفوظة في حسابك وبتنمسح من هذا الجوال، وترجع لما تسجّل دخول. الصور ما تنحفظ في السحابة، فاحفظ نسخة احتياطية إذا تبيها.', 'Your invoices are saved to your account. They’ll be removed from this phone and come back when you sign in. Photos aren’t stored in the cloud, so save a backup first if you want to keep them.'), tr('خروج', 'Sign out'), danger: true)) return;
                   if (!context.mounted) return;
                   // لو فيه تعديل ما وصل للحساب (النت مقطوع) نقول له قبل ما يضيع
-                  if (cloud.unsaved) await _wait(context, 'نحفظ آخر تعديلاتك في حسابك...', cloud.flush);
+                  if (cloud.unsaved) await _wait(context, tr('نحفظ آخر تعديلاتك في حسابك...', 'Saving your latest changes to your account...'), cloud.flush);
                   if (cloud.unsaved) {
-                    if (!context.mounted || !await _confirm(context, 'فيه تعديلات ما وصلت لحسابك', 'لو طلعت الحين بتضيع آخر تعديلاتك وما ترجع. الأحسن تنتظر لين يرجع النت، أو تحفظ نسخة احتياطية.', 'اطلع وضيّعها', danger: true)) return;
+                    if (!context.mounted || !await _confirm(context, tr('فيه تعديلات ما وصلت لحسابك', 'Some changes haven’t reached your account'), tr('لو طلعت الحين بتضيع آخر تعديلاتك وما ترجع. الأحسن تنتظر لين يرجع النت، أو تحفظ نسخة احتياطية.', 'If you sign out now, you’ll lose your latest changes for good. It’s better to wait until you’re back online, or save a backup.'), tr('اطلع وضيّعها', 'Sign out anyway'), danger: true)) return;
                   }
                   await cloud.signOut(force: true);
                   await store.wipeDevice();
@@ -1285,21 +1289,21 @@ class ProfileTab extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: Text('حذف الحساب نهائيًا؟', style: AppText.h3),
+        title: Text(tr('حذف الحساب نهائيًا؟', 'Delete account permanently?'), style: AppText.h3),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('بنحذف حسابك وكل فواتيرك من السحابة ومن هذا الجوال، وما تقدر ترجعها. اكتب كلمة المرور للتأكيد:', style: AppText.body.copyWith(color: AppColors.textSecondary)),
+          Text(tr('بنحذف حسابك وكل فواتيرك من السحابة ومن هذا الجوال، وما تقدر ترجعها. اكتب كلمة المرور للتأكيد:', 'Your account and all your invoices will be deleted from the cloud and from this phone. This can’t be undone. Enter your password to confirm:'), style: AppText.body.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 12),
-          TextField(controller: c, obscureText: true, autofocus: true, autocorrect: false, enableSuggestions: false, textDirection: TextDirection.ltr, decoration: const InputDecoration(hintText: 'كلمة المرور')),
+          TextField(controller: c, obscureText: true, autofocus: true, autocorrect: false, enableSuggestions: false, textDirection: TextDirection.ltr, decoration: InputDecoration(hintText: tr('كلمة المرور', 'Password'))),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء', style: AppText.title.copyWith(color: AppColors.textSecondary))),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: Text('حذف الحساب', style: AppText.title.copyWith(color: AppColors.danger500))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('إلغاء', 'Cancel'), style: AppText.title.copyWith(color: AppColors.textSecondary))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: Text(tr('حذف الحساب', 'Delete account'), style: AppText.title.copyWith(color: AppColors.danger500))),
         ],
       ),
     );
     if (password == null || password.isEmpty || !context.mounted) return;
     try {
-      await _wait(context, 'نحذف حسابك وبياناتك...', () async {
+      await _wait(context, tr('نحذف حسابك وبياناتك...', 'Deleting your account and data...'), () async {
         await Cloud.instance.deleteAccount(password);
         await store.wipeDevice();
       });
@@ -1310,7 +1314,7 @@ class ProfileTab extends StatelessWidget {
     }
   }
 
-  static const _themeLabels = {'system': 'حسب الجوال', 'light': 'فاتح', 'dark': 'داكن'};
+  static Map<String, String> get _themeLabels => {'system': tr('حسب الجوال', 'Same as phone'), 'light': tr('فاتح', 'Light'), 'dark': tr('داكن', 'Dark')};
 
   Future<void> _pickTheme(BuildContext context) async {
     final mode = await showModalBottomSheet<String>(
@@ -1323,7 +1327,7 @@ class ProfileTab extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3)))),
             const SizedBox(height: 12),
-            Text('المظهر', style: AppText.h3),
+            Text(tr('المظهر', 'Appearance'), style: AppText.h3),
             const SizedBox(height: 8),
             for (final (key, icon) in const [('system', Icons.brightness_auto_rounded), ('light', Icons.light_mode_outlined), ('dark', Icons.dark_mode_outlined)])
               ListTile(
@@ -1338,6 +1342,34 @@ class ProfileTab extends StatelessWidget {
       ),
     );
     if (mode != null) store.setThemeMode(mode);
+  }
+
+  /// كل لغة مكتوبة باسمها، عشان اللي دخل اللغة الغلط يعرف يرجع.
+  Future<void> _pickLanguage(BuildContext context) async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3)))),
+            const SizedBox(height: 12),
+            Text(tr('اللغة', 'Language'), style: AppText.h3),
+            const SizedBox(height: 8),
+            for (final (key, name) in const [('ar', 'العربية'), ('en', 'English')])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(name, style: AppText.bodyMedium),
+                trailing: store.language == key ? Icon(Icons.check_circle_rounded, color: AppColors.primary600) : null,
+                onTap: () => Navigator.of(ctx).pop(key),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (code != null && code != store.language) store.setLanguage(code);
   }
 
   Widget _group(String title, List<Widget> kids) => Padding(
@@ -1392,12 +1424,12 @@ class ExpensesEntryCard extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('المصاريف اليومية', style: AppText.title),
-            Text(month.isEmpty ? 'سجّل مشترياتك من رسائل البنك وتتصنف لحالها' : '${month.length} عملية في ${arMonths[today.month - 1]}', style: AppText.caption),
+            Text(tr('المصاريف اليومية', 'Daily expenses'), style: AppText.title),
+            Text(month.isEmpty ? tr('سجّل مشترياتك من رسائل البنك وتتصنف لحالها', 'Log purchases from your bank messages, sorted automatically') : tr('${month.length} عملية في ${monthNames[today.month - 1]}', '${nEn(month.length, 'transaction')} in ${monthNames[today.month - 1]}'), style: AppText.caption),
           ]),
         ),
         if (month.isNotEmpty) Money(total, size: 15),
-        Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
+        Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
       ]),
     );
   }

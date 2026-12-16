@@ -1,3 +1,5 @@
+import 'lang.dart';
+
 /// حد للطلبات على الجوال (القاعدة 15): يمنع الضغط المتكرر على الدخول والتسجيل والرسائل والمزامنة.
 ///
 /// هذا خط الدفاع الأول عشان التطبيق نفسه ما يغرق السيرفر (لو علّق زر أو أحد ضغط بسرعة).
@@ -35,9 +37,9 @@ class RateLimited implements Exception {
   /// «حاول بعد دقيقتين» بصيغة مفهومة.
   String get message {
     final s = wait.inSeconds + 1;
-    if (s < 60) return 'محاولات كثيرة، حاول بعد $s ثانية';
+    if (s < 60) return tr('محاولات كثيرة، حاول بعد $s ثانية', 'Too many attempts. Try again in ${nEn(s, 'second')}.');
     final m = (s / 60).ceil();
-    return 'محاولات كثيرة، حاول بعد ${m == 1 ? 'دقيقة' : m == 2 ? 'دقيقتين' : '$m دقائق'}';
+    return tr('محاولات كثيرة، حاول بعد ${m == 1 ? 'دقيقة' : m == 2 ? 'دقيقتين' : '$m دقائق'}', 'Too many attempts. Try again in ${nEn(m, 'minute')}.');
   }
 
   @override

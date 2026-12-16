@@ -39,6 +39,9 @@ const _routes = [
   Routes.notifications,
   Routes.privacy,
   Routes.onboarding,
+  Routes.expenses,
+  Routes.emailImport,
+  Routes.resale,
 ];
 
 void main() {
@@ -51,9 +54,11 @@ void main() {
     store.login(email: '', name: 'عبدالرحمن بن عبدالعزيز الشهري'); // اسم طويل
   });
 
-  for (final scale in [1.0, 1.3]) {
+  for (final (scale, lang) in [(1.0, 'ar'), (1.3, 'ar'), (1.0, 'en'), (1.3, 'en')]) {
     for (final e in _sizes.entries) {
-      testWidgets('${e.key} ${e.value.width.toInt()}×${e.value.height.toInt()} · خط ×$scale', (tester) async {
+      testWidgets('${e.key} ${e.value.width.toInt()}×${e.value.height.toInt()} · خط ×$scale · $lang', (tester) async {
+        store.setLanguage(lang);
+        addTearDown(() => Lang.en = false);
         tester.view.physicalSize = e.value * 3;
         tester.view.devicePixelRatio = 3;
         tester.platformDispatcher.textScaleFactorTestValue = scale;

@@ -30,21 +30,21 @@ class ResaleInfo {
   static const maxNote = 60;
 
   String get warrantyLeft {
-    if (p.daysLeft < 0) return 'الضمان منتهي';
+    if (p.daysLeft < 0) return tr('الضمان منتهي', 'Warranty expired');
     final m = (p.daysLeft / 30.4).floor();
-    return m >= 1 ? 'باقي ${monthsWord(m)} ضمان' : 'باقي ${daysWord(p.daysLeft)} ضمان';
+    return m >= 1 ? tr('باقي ${monthsWord(m)} ضمان', '${monthsWord(m)} of warranty left') : tr('باقي ${daysWord(p.daysLeft)} ضمان', '${daysWord(p.daysLeft)} of warranty left');
   }
 
   bool get hasWarranty => p.daysLeft >= 0;
 
   /// النص اللي يرافق الصورة في المشاركة (نفس المعلومات بس).
   String get text => [
-        'للبيع: ${p.name}',
-        if (askingPrice != null) 'السعر: ${fmt(askingPrice!)} ر.س',
+        tr('للبيع: ${p.name}', 'For sale: ${p.name}'),
+        if (askingPrice != null) tr('السعر: ${fmt(askingPrice!)} ر.س', 'Price: ${fmt(askingPrice!)} SAR'),
         if (note.isNotEmpty) note,
-        'مشترى من ${p.store} بتاريخ ${fmtDate(p.purchased)}',
-        if (showPaid) 'سعر الشراء: ${fmt(p.price)} ر.س',
-        hasWarranty ? '$warrantyLeft (لين ${fmtDate(p.ends)})' : warrantyLeft,
+        tr('مشترى من ${p.store} بتاريخ ${fmtDate(p.purchased)}', 'Bought from ${p.store} on ${fmtDate(p.purchased)}'),
+        if (showPaid) tr('سعر الشراء: ${fmt(p.price)} ر.س', 'Purchase price: ${fmt(p.price)} SAR'),
+        hasWarranty ? tr('$warrantyLeft (لين ${fmtDate(p.ends)})', '$warrantyLeft (until ${fmtDate(p.ends)})') : warrantyLeft,
       ].join('\n');
 }
 
@@ -109,7 +109,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
       await SharePlus.instance.share(ShareParams(files: [file], text: info.text, sharePositionOrigin: origin));
     } catch (e) {
       debugPrint('Resale.share failed: ${e.runtimeType}');
-      if (mounted) Device.toast(context, 'ما قدرنا نجهز الصورة، جرّب مرة ثانية', icon: Icons.error_outline_rounded);
+      if (mounted) Device.toast(context, tr('ما قدرنا نجهز الصورة، جرّب مرة ثانية', 'We couldn’t create the image. Please try again.'), icon: Icons.error_outline_rounded);
     } finally {
       if (mounted) setState(() => _busy = false);
       await Device.cleanTemp();
@@ -121,7 +121,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
     final p = store.byId(widget.productId);
     if (p == null || !Premium.canUse(Feature.resalePage)) {
       return Scaffold(
-        body: SafeArea(child: Column(children: [const TopBar(title: 'اعرضه للبيع'), Expanded(child: Center(child: EmptyState(icon: Icons.search_off_rounded, title: p == null ? 'ما لقينا هذي الفاتورة' : 'هذي الميزة غير متاحة')))])),
+        body: SafeArea(child: Column(children: [TopBar(title: tr('اعرضه للبيع', 'Sell it')), Expanded(child: Center(child: EmptyState(icon: Icons.search_off_rounded, title: p == null ? tr('ما لقينا هذي الفاتورة', 'We couldn’t find this invoice') : tr('هذي الميزة غير متاحة', 'This feature isn’t available'))))])),
       );
     }
     final info = ResaleInfo(p, askingPrice: _asking, note: cleanText(_note.text, max: ResaleInfo.maxNote), showPaid: _showPaid);
@@ -129,7 +129,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          const TopBar(title: 'اعرضه للبيع', subtitle: 'صورة نظيفة بدون بياناتك الشخصية'),
+          TopBar(title: tr('اعرضه للبيع', 'Sell it'), subtitle: tr('صورة نظيفة بدون بياناتك الشخصية', 'A clean image without your personal details')),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -138,7 +138,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
                 const SizedBox(height: 16),
                 AppCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('سعر البيع (اختياري)', style: AppText.title),
+                    Text(tr('سعر البيع (اختياري)', 'Asking price (optional)'), style: AppText.title),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _price,
@@ -146,18 +146,18 @@ class _ResaleScreenState extends State<ResaleScreen> {
                       inputFormatters: const [DecimalDigitsFormatter()],
                       maxLength: 10,
                       onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(hintText: 'مثال: 650', suffixText: 'ر.س', counterText: ''),
+                      decoration: InputDecoration(hintText: tr('مثال: 650', 'e.g. 650'), suffixText: tr('ر.س', 'SAR'), counterText: ''),
                       style: AppText.bodyMedium,
                     ),
                     const SizedBox(height: 12),
-                    Text('ملاحظة (اختياري)', style: AppText.title),
+                    Text(tr('ملاحظة (اختياري)', 'Note (optional)'), style: AppText.title),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _note,
                       maxLength: ResaleInfo.maxNote,
                       inputFormatters: const [LatinDigitsFormatter()],
                       onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(hintText: 'مثال: نظيف ومعه كرتونه', counterText: ''),
+                      decoration: InputDecoration(hintText: tr('مثال: نظيف ومعه كرتونه', 'e.g. Like new, with original box'), counterText: ''),
                       style: AppText.bodyMedium,
                     ),
                     const SizedBox(height: 4),
@@ -165,7 +165,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
                       contentPadding: EdgeInsets.zero,
                       value: _showPaid,
                       onChanged: (v) => setState(() => _showPaid = v),
-                      title: Text('إظهار سعر الشراء', style: AppText.bodyMedium),
+                      title: Text(tr('إظهار سعر الشراء', 'Show purchase price'), style: AppText.bodyMedium),
                     ),
                   ]),
                 ),
@@ -175,7 +175,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'الصورة ما فيها رقم الفاتورة ولا الرقم الضريبي ولا الرقم التسلسلي ولا اسمك. وقبل البيع تأكد من المتجر إن الضمان ينتقل للمشتري.',
+                      tr('الصورة ما فيها رقم الفاتورة ولا الرقم الضريبي ولا الرقم التسلسلي ولا اسمك. وقبل البيع تأكد من المتجر إن الضمان ينتقل للمشتري.', 'The image doesn’t include the invoice number, VAT number, serial number or your name. Before selling, check with the store that the warranty transfers to the buyer.'),
                       style: AppText.caption,
                     ),
                   ),
@@ -183,7 +183,7 @@ class _ResaleScreenState extends State<ResaleScreen> {
               ],
             ),
           ),
-          BottomActionBar(child: AppButton('مشاركة الصورة', icon: Icons.ios_share_rounded, loading: _busy, onPressed: _busy ? null : () => _share(info))),
+          BottomActionBar(child: AppButton(tr('مشاركة الصورة', 'Share image'), icon: Icons.ios_share_rounded, loading: _busy, onPressed: _busy ? null : () => _share(info))),
         ]),
       ),
     );
@@ -232,9 +232,9 @@ class ResaleCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('للبيع', style: s(12, w: FontWeight.w700, c: _brand)),
+                Text(tr('للبيع', 'For sale'), style: s(12, w: FontWeight.w700, c: _brand)),
                 Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: s(19, w: FontWeight.w700)),
-                Text(p.category, style: s(12, c: _muted)),
+                Text(label(p.category), style: s(12, c: _muted)),
               ]),
             ),
           ]),
@@ -244,9 +244,9 @@ class ResaleCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
               decoration: BoxDecoration(gradient: AppColors.buttonGradient, borderRadius: BorderRadius.circular(16)),
               child: Row(children: [
-                Text('السعر', style: s(13, c: Colors.white)),
+                Text(tr('السعر', 'Price'), style: s(13, c: Colors.white)),
                 const Spacer(),
-                Text('${fmt(info.askingPrice!)} ر.س', style: s(22, w: FontWeight.w700, c: Colors.white)),
+                Text(tr('${fmt(info.askingPrice!)} ر.س', '${fmt(info.askingPrice!)} SAR'), style: s(22, w: FontWeight.w700, c: Colors.white)),
               ]),
             ),
           ],
@@ -256,9 +256,9 @@ class ResaleCard extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           const Divider(color: Color(0xFFE3ECEA), height: 12),
-          row(Icons.storefront_outlined, 'المتجر', p.store),
-          row(Icons.event_outlined, 'تاريخ الشراء', fmtDate(p.purchased)),
-          if (info.showPaid) row(Icons.payments_outlined, 'سعر الشراء', '${fmt(p.price)} ر.س'),
+          row(Icons.storefront_outlined, tr('المتجر', 'Store'), p.store),
+          row(Icons.event_outlined, tr('تاريخ الشراء', 'Purchase date'), fmtDate(p.purchased)),
+          if (info.showPaid) row(Icons.payments_outlined, tr('سعر الشراء', 'Purchase price'), tr('${fmt(p.price)} ر.س', '${fmt(p.price)} SAR')),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
@@ -269,13 +269,13 @@ class ResaleCard extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(info.warrantyLeft, style: s(14, w: FontWeight.w700, c: info.hasWarranty ? _brand : _warn)),
-                  if (info.hasWarranty) Text('ينتهي ${fmtDate(p.ends)}', style: s(12, c: _muted)),
+                  if (info.hasWarranty) Text(tr('ينتهي ${fmtDate(p.ends)}', 'Ends ${fmtDate(p.ends)}'), style: s(12, c: _muted)),
                 ]),
               ),
             ]),
           ),
           const SizedBox(height: 12),
-          Text('من بيانات فاتورة الشراء · تطبيق ضماني', textAlign: TextAlign.center, style: s(11, c: _muted)),
+          Text(tr('من بيانات فاتورة الشراء · تطبيق ضماني', 'Based on the purchase invoice · Damani app'), textAlign: TextAlign.center, style: s(11, c: _muted)),
         ]),
       ),
     );

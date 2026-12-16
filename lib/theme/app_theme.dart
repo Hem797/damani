@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// ألوان الهوية — نفس الـ Color Styles في ملف Figma، مع نسخة للوضع الليلي.
@@ -124,6 +125,12 @@ class AppTheme {
       fontFamily: 'IBMPlexSansArabic',
       scaffoldBackgroundColor: AppColors.bg,
       colorScheme: scheme,
+      // فلاتر يوسّع بين الحروف الإنجليزية من نفسه، وخطنا مضبوط بدونها (العربي ما يتأثر)
+      typography: Typography.material2021(
+        platform: defaultTargetPlatform,
+        colorScheme: scheme,
+        englishLike: Typography.englishLike2021.apply(letterSpacingFactor: 0),
+      ),
       canvasColor: AppColors.surface,
       dialogTheme: DialogThemeData(backgroundColor: AppColors.surface),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: AppColors.surface),

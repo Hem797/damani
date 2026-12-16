@@ -32,7 +32,7 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
   void _show(List<EmailMessage> emails) {
     final found = EmailInvoiceParser.parseAll(emails, existing: store.products);
     setState(() => _found = [...found, ...?_found?.where((o) => !found.any((n) => n.messageId == o.messageId))]);
-    if (found.isEmpty) Device.toast(context, 'ما لقينا فواتير جديدة', icon: Icons.search_off_rounded);
+    if (found.isEmpty) Device.toast(context, tr('ما لقينا فواتير جديدة', 'No new invoices found'), icon: Icons.search_off_rounded);
   }
 
   Future<void> _searchGmail() async {
@@ -49,10 +49,10 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
     } on GmailCancelled {
       // المستخدم سكّر نافذة Google
     } on GmailNotConfigured {
-      if (mounted) Device.toast(context, 'ربط Gmail مو مفعّل للحين', icon: Icons.info_outline_rounded);
+      if (mounted) Device.toast(context, tr('ربط Gmail مو مفعّل للحين', 'Connecting Gmail isn’t available yet'), icon: Icons.info_outline_rounded);
     } catch (e) {
       debugPrint('EmailImport.gmail failed: ${e.runtimeType}');
-      if (mounted) Device.toast(context, 'ما قدرنا نقرا الإيميل، تأكد من النت وجرّب مرة ثانية', icon: Icons.error_outline_rounded);
+      if (mounted) Device.toast(context, tr('ما قدرنا نقرا الإيميل، تأكد من النت وجرّب مرة ثانية', 'We couldn’t read your email. Check your connection and try again.'), icon: Icons.error_outline_rounded);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -81,20 +81,20 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
     final id = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => InvoiceFormScreen(draft: inv.toDraft(), returnOnSave: true)));
     if (id != null && mounted) {
       setState(() => _saved.add(inv.messageId));
-      Device.toast(context, 'تم حفظ الفاتورة', icon: Icons.check_circle_outline_rounded);
+      Device.toast(context, tr('تم حفظ الفاتورة', 'Invoice saved'), icon: Icons.check_circle_outline_rounded);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (!Premium.canUse(Feature.emailImport)) {
-      return const Scaffold(body: SafeArea(child: Column(children: [TopBar(title: 'من الإيميل'), Expanded(child: Center(child: EmptyState(icon: Icons.lock_outline_rounded, title: 'هذي الميزة غير متاحة')))])));
+      return Scaffold(body: SafeArea(child: Column(children: [TopBar(title: tr('من الإيميل', 'From email')), Expanded(child: Center(child: EmptyState(icon: Icons.lock_outline_rounded, title: tr('هذي الميزة غير متاحة', 'This feature isn’t available'))))])));
     }
     final found = _found;
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
-          const TopBar(title: 'من الإيميل', subtitle: 'نون · أمازون · جرير · إكسترا'),
+          TopBar(title: tr('من الإيميل', 'From email'), subtitle: tr('نون · أمازون · جرير · إكسترا', 'noon · Amazon · Jarir · eXtra')),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -104,14 +104,14 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
                     Row(children: [
                       Icon(Icons.verified_user_outlined, color: AppColors.primary700, size: 20),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('خصوصيتك أول', style: AppText.title)),
+                      Expanded(child: Text(tr('خصوصيتك أول', 'Your privacy comes first'), style: AppText.title)),
                     ]),
                     const SizedBox(height: 8),
-                    for (final t in const [
-                      'صلاحية قراءة فقط: ما نقدر نرسل أو نحذف أو نعدّل أي إيميل.',
-                      'ندوّر في إيميلات هالمتاجر بس، وتنقرا على جوالك وما تنحفظ ولا ترتفع لأي مكان.',
-                      'ولا فاتورة تنحفظ لحالها: تراجع كل وحدة وتضغط «حفظ» بنفسك.',
-                      'بعد البحث نلغي الصلاحية، والمرة الجاية توافق من جديد.',
+                    for (final t in [
+                      tr('صلاحية قراءة فقط: ما نقدر نرسل أو نحذف أو نعدّل أي إيميل.', 'Read-only access: we can’t send, delete or change any email.'),
+                      tr('ندوّر في إيميلات هالمتاجر بس، وتنقرا على جوالك وما تنحفظ ولا ترتفع لأي مكان.', 'We search only emails from these stores. They’re read on your phone and never stored or uploaded.'),
+                      tr('ولا فاتورة تنحفظ لحالها: تراجع كل وحدة وتضغط «حفظ» بنفسك.', 'Nothing is saved on its own: you review each invoice and tap “Save” yourself.'),
+                      tr('بعد البحث نلغي الصلاحية، والمرة الجاية توافق من جديد.', 'We remove the access after searching, and ask for it again next time.'),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
@@ -124,12 +124,12 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
                   ]),
                 ),
                 const SizedBox(height: 14),
-                AppButton(_gmailReady ? 'اربط Gmail وابحث' : 'ربط Gmail (قريبًا)', icon: Icons.mail_outline_rounded, loading: _busy, onPressed: _busy || !_gmailReady ? null : _searchGmail),
+                AppButton(_gmailReady ? tr('اربط Gmail وابحث', 'Connect Gmail and search') : tr('ربط Gmail (قريبًا)', 'Connect Gmail (coming soon)'), icon: Icons.mail_outline_rounded, loading: _busy, onPressed: _busy || !_gmailReady ? null : _searchGmail),
                 const SizedBox(height: 10),
-                AppButton('الصق نص إيميل الفاتورة', kind: ButtonKind.outline, icon: Icons.content_paste_rounded, onPressed: _busy ? null : _paste),
+                AppButton(tr('الصق نص إيميل الفاتورة', 'Paste the invoice email'), kind: ButtonKind.outline, icon: Icons.content_paste_rounded, onPressed: _busy ? null : _paste),
                 const SizedBox(height: 18),
                 if (found != null) ...[
-                  Text(found.isEmpty ? 'ما لقينا فواتير جديدة' : 'لقينا ${found.length == 1 ? 'فاتورة وحدة' : '${found.length} فواتير'} — راجع كل وحدة قبل الحفظ', style: AppText.title),
+                  Text(found.isEmpty ? tr('ما لقينا فواتير جديدة', 'No new invoices found') : tr('لقينا ${found.length == 1 ? 'فاتورة وحدة' : '${found.length} فواتير'} — راجع كل وحدة قبل الحفظ', 'We found ${nEn(found.length, 'invoice')} — review before saving'), style: AppText.title),
                   const SizedBox(height: 10),
                   for (final inv in found) _card(inv),
                 ],
@@ -152,8 +152,8 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(inv.name ?? 'منتج من ${inv.store}', maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.title),
-                Text([inv.store, fmtDate(inv.date), if (inv.orderNo != null) 'طلب ${inv.orderNo}'].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                Text(inv.name ?? tr('منتج من ${inv.store}', 'Product from ${label(inv.store)}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.title),
+                Text([label(inv.store), fmtDate(inv.date), if (inv.orderNo != null) tr('طلب ${inv.orderNo}', 'Order ${inv.orderNo}')].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.caption),
               ]),
             ),
             const SizedBox(width: 8),
@@ -161,12 +161,12 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
           ]),
           const SizedBox(height: 10),
           if (saved)
-            Row(children: [Icon(Icons.check_circle_rounded, size: 18, color: AppColors.success500), const SizedBox(width: 6), Text('انحفظت', style: AppText.captionMedium.copyWith(color: AppColors.successText))])
+            Row(children: [Icon(Icons.check_circle_rounded, size: 18, color: AppColors.success500), const SizedBox(width: 6), Text(tr('انحفظت', 'Saved'), style: AppText.captionMedium.copyWith(color: AppColors.successText))])
           else
             Row(children: [
-              Expanded(child: AppButton('راجع واحفظ', height: 42, icon: Icons.fact_check_outlined, onPressed: () => _review(inv))),
+              Expanded(child: AppButton(tr('راجع واحفظ', 'Review and save'), height: 42, icon: Icons.fact_check_outlined, onPressed: () => _review(inv))),
               const SizedBox(width: 8),
-              AppButton('تجاهل', height: 42, expand: false, kind: ButtonKind.outline, onPressed: () => setState(() => _found = [...?_found]..remove(inv))),
+              AppButton(tr('تجاهل', 'Ignore'), height: 42, expand: false, kind: ButtonKind.outline, onPressed: () => setState(() => _found = [...?_found]..remove(inv))),
             ]),
         ]),
       ),
@@ -185,7 +185,7 @@ class PasteEmailSheet extends StatefulWidget {
 class _PasteEmailSheetState extends State<PasteEmailSheet> {
   final _text = TextEditingController();
   String _domain = 'noon.com';
-  static const _choices = [('noon.com', 'نون'), ('amazon.sa', 'أمازون'), ('jarir.com', 'جرير'), ('extra.com', 'إكسترا')];
+  static List<(String, String)> get _choices => [('noon.com', tr('نون', 'noon')), ('amazon.sa', tr('أمازون', 'Amazon')), ('jarir.com', tr('جرير', 'Jarir')), ('extra.com', tr('إكسترا', 'eXtra'))];
 
   @override
   void dispose() {
@@ -199,10 +199,10 @@ class _PasteEmailSheetState extends State<PasteEmailSheet> {
           padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('الصق نص الإيميل', style: AppText.h3),
-              Text('انسخ إيميل تأكيد الطلب من تطبيق البريد والصقه هنا. النص ما ينحفظ.', style: AppText.caption),
+              Text(tr('الصق نص الإيميل', 'Paste the email text'), style: AppText.h3),
+              Text(tr('انسخ إيميل تأكيد الطلب من تطبيق البريد والصقه هنا. النص ما ينحفظ.', 'Copy the order confirmation from your email app and paste it here. The text isn’t saved.'), style: AppText.caption),
               const SizedBox(height: 12),
-              Text('من أي متجر؟', style: AppText.title),
+              Text(tr('من أي متجر؟', 'Which store is it from?'), style: AppText.title),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final (d, n) in _choices) SelectChip(n, selected: _domain == d, onTap: () => setState(() => _domain = d)),
@@ -214,11 +214,11 @@ class _PasteEmailSheetState extends State<PasteEmailSheet> {
                 maxLines: 9,
                 maxLength: PasteEmailSheet.maxChars,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(hintText: 'مثال: رقم الطلب … الإجمالي 499 ر.س', counterText: ''),
+                decoration: InputDecoration(hintText: tr('مثال: رقم الطلب … الإجمالي 499 ر.س', 'e.g. Order number … Total SAR 499'), counterText: ''),
                 style: AppText.body,
               ),
               const SizedBox(height: 12),
-              AppButton('ابحث عن الفاتورة', icon: Icons.search_rounded, onPressed: _text.text.trim().length < 10 ? null : () => Navigator.of(context).pop((_domain, _text.text))),
+              AppButton(tr('ابحث عن الفاتورة', 'Find the invoice'), icon: Icons.search_rounded, onPressed: _text.text.trim().length < 10 ? null : () => Navigator.of(context).pop((_domain, _text.text))),
             ]),
           ),
         ),

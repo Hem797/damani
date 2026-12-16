@@ -57,7 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await Cloud.instance.signIn(_email.text, _password.text);
       }
       if (!mounted) return;
-      if (_signup) Device.toast(context, 'أرسلنا لك رابط تأكيد على إيميلك — اضغطه عشان تشتغل نسخة الصور');
+      if (_signup) Device.toast(context, tr('أرسلنا لك رابط تأكيد على إيميلك — اضغطه عشان تشتغل نسخة الصور', 'We emailed you a verification link — tap it to turn on photo backup'));
       _goHome();
     } catch (e) {
       if (mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
@@ -69,12 +69,12 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _forgot() async {
     final email = _email.text.trim();
     if (!_emailOk(email)) {
-      Device.toast(context, 'اكتب إيميلك أول، وبعدين اضغط «نسيت كلمة المرور»', icon: Icons.info_outline_rounded);
+      Device.toast(context, tr('اكتب إيميلك أول، وبعدين اضغط «نسيت كلمة المرور»', 'Enter your email first, then tap “Forgot password?”'), icon: Icons.info_outline_rounded);
       return;
     }
     try {
       await Cloud.instance.resetPassword(email);
-      if (mounted) Device.toast(context, 'إذا الإيميل مسجّل، بيوصلك رابط تغيير كلمة المرور');
+      if (mounted) Device.toast(context, tr('إذا الإيميل مسجّل، بيوصلك رابط تغيير كلمة المرور', 'If this email is registered, you’ll get a link to reset your password'));
     } catch (e) {
       if (mounted) Device.toast(context, authMessage(e), icon: Icons.error_outline_rounded);
     }
@@ -129,12 +129,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: const ShieldLogo(size: 58, white: true),
                         ),
                         const SizedBox(height: 10),
-                        Text('ضماني', style: AppText.h1.copyWith(fontSize: 28, height: 1.4, color: Colors.white)),
+                        Text(tr('ضماني', 'Damani'), style: AppText.h1.copyWith(fontSize: 28, height: 1.4, color: Colors.white)),
                         const SizedBox(height: 10),
                         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          _trust(Icons.lock_rounded, 'بياناتك لك وحدك'),
+                          _trust(Icons.lock_rounded, tr('بياناتك لك وحدك', 'Your data is yours alone')),
                           const SizedBox(width: 8),
-                          _trust(Icons.cloud_done_rounded, Cloud.instance.enabled || _LoginScreenState._preview ? 'حفظ سحابي' : 'نسخ احتياطي'),
+                          _trust(Icons.cloud_done_rounded, Cloud.instance.enabled || _LoginScreenState._preview ? tr('حفظ سحابي', 'Cloud backup') : tr('نسخ احتياطي', 'Backup')),
                         ]),
                       ]),
                     ),
@@ -146,30 +146,30 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Form(
                   key: _form,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(!_cloud ? 'أهلًا بك' : _signup ? 'حساب جديد' : 'أهلًا بك', style: AppText.h1),
+                    Text(!_cloud ? tr('أهلًا بك', 'Welcome') : _signup ? tr('حساب جديد', 'Create account') : tr('أهلًا بك', 'Welcome'), style: AppText.h1),
                     Text(
                       !_cloud
-                          ? 'اكتب اسمك وابدأ — فواتيرك تنحفظ على جوالك'
+                          ? tr('اكتب اسمك وابدأ — فواتيرك تنحفظ على جوالك', 'Enter your name to start — your invoices are saved on this phone')
                           : _signup
-                              ? 'سجّل بإيميلك عشان فواتيرك تنحفظ في السحابة وترجع لو غيّرت جوالك'
-                              : 'سجّل دخولك بإيميلك للمتابعة',
+                              ? tr('سجّل بإيميلك عشان فواتيرك تنحفظ في السحابة وترجع لو غيّرت جوالك', 'Sign up with your email to back up your invoices and get them back if you change phones')
+                              : tr('سجّل دخولك بإيميلك للمتابعة', 'Sign in with your email to continue'),
                       style: AppText.body.copyWith(color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 6),
                     if (!_cloud || _signup) ...[
-                      _label('الاسم'),
+                      _label(tr('الاسم', 'Name')),
                       TextFormField(
                         controller: _name,
                         maxLength: TextLimits.name,
                         inputFormatters: const [LatinDigitsFormatter()],
                         textInputAction: TextInputAction.next,
                         style: AppText.bodyMedium,
-                        decoration: _deco('مثال: عبدالله الشهري', Icons.person_outline_rounded),
-                        validator: (v) => cleanText(v, max: TextLimits.name).length < 2 ? 'اكتب اسمك' : null,
+                        decoration: _deco(tr('مثال: عبدالله الشهري', 'e.g. Abdullah Alshehri'), Icons.person_outline_rounded),
+                        validator: (v) => cleanText(v, max: TextLimits.name).length < 2 ? tr('اكتب اسمك', 'Enter your name') : null,
                       ),
                     ],
                     if (_cloud) ...[
-                      _label('الإيميل'),
+                      _label(tr('الإيميل', 'Email')),
                       TextFormField(
                         controller: _email,
                         maxLength: TextLimits.email,
@@ -181,9 +181,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         textDirection: TextDirection.ltr,
                         style: AppText.bodyMedium,
                         decoration: _deco('name@example.com', Icons.alternate_email_rounded),
-                        validator: (v) => _emailOk(v ?? '') ? null : 'اكتب إيميل صحيح',
+                        validator: (v) => _emailOk(v ?? '') ? null : tr('اكتب إيميل صحيح', 'Enter a valid email'),
                       ),
-                      _label('كلمة المرور'),
+                      _label(tr('كلمة المرور', 'Password')),
                       TextFormField(
                         controller: _password,
                         maxLength: 128,
@@ -196,31 +196,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         textDirection: TextDirection.ltr,
                         style: AppText.bodyMedium,
                         onFieldSubmitted: (_) => _submit(),
-                        decoration: _deco(_signup ? '8 أحرف على الأقل' : '••••••••', Icons.lock_outline_rounded,
+                        decoration: _deco(_signup ? tr('8 أحرف على الأقل', 'At least 8 characters') : '••••••••', Icons.lock_outline_rounded,
                             suffix: IconButton(
-                              tooltip: _hide ? 'إظهار' : 'إخفاء',
+                              tooltip: _hide ? tr('إظهار', 'Show') : tr('إخفاء', 'Hide'),
                               icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.textTertiary, size: 20),
                               onPressed: () => setState(() => _hide = !_hide),
                             )),
                         validator: (v) {
                           final t = v ?? '';
-                          if (!_signup) return t.isEmpty ? 'اكتب كلمة المرور' : null;
-                          if (t.length < 8) return 'كلمة المرور لازم تكون 8 أحرف على الأقل';
-                          if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'\d').hasMatch(t)) return 'خلها فيها حروف وأرقام';
+                          if (!_signup) return t.isEmpty ? tr('اكتب كلمة المرور', 'Enter your password') : null;
+                          if (t.length < 8) return tr('كلمة المرور لازم تكون 8 أحرف على الأقل', 'Your password must be at least 8 characters');
+                          if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'\d').hasMatch(t)) return tr('خلها فيها حروف وأرقام', 'Use both English letters and numbers');
                           return null;
                         },
                       ),
                       if (!_signup)
                         Align(
                           alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton(onPressed: _forgot, child: Text('نسيت كلمة المرور؟', style: AppText.captionMedium.copyWith(color: AppColors.primary600))),
+                          child: TextButton(onPressed: _forgot, child: Text(tr('نسيت كلمة المرور؟', 'Forgot password?'), style: AppText.captionMedium.copyWith(color: AppColors.primary600))),
                         )
                       else
                         const SizedBox(height: 14),
                     ] else
                       const SizedBox(height: 18),
                     AppButton(
-                      _busy ? (_signup ? 'جاري إنشاء حسابك...' : 'جاري الدخول...') : !_cloud ? 'ابدأ' : _signup ? 'إنشاء الحساب' : 'تسجيل الدخول',
+                      _busy ? (_signup ? tr('جاري إنشاء حسابك...', 'Creating your account...') : tr('جاري الدخول...', 'Signing in...')) : !_cloud ? tr('ابدأ', 'Get started') : _signup ? tr('إنشاء الحساب', 'Create account') : tr('تسجيل الدخول', 'Sign in'),
                       loading: _busy,
                       onPressed: _submit,
                     ),
@@ -230,18 +230,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: TextButton(
                           onPressed: _busy ? null : () => setState(() => _signup = !_signup),
                           child: Text.rich(TextSpan(children: [
-                            TextSpan(text: _signup ? 'عندك حساب؟ ' : 'ما عندك حساب؟ ', style: AppText.body.copyWith(color: AppColors.textSecondary)),
-                            TextSpan(text: _signup ? 'سجّل دخول' : 'أنشئ حساب', style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary600)),
+                            TextSpan(text: _signup ? tr('عندك حساب؟ ', 'Already have an account? ') : tr('ما عندك حساب؟ ', 'Don’t have an account? '), style: AppText.body.copyWith(color: AppColors.textSecondary)),
+                            TextSpan(text: _signup ? tr('سجّل دخول', 'Sign in') : tr('أنشئ حساب', 'Create one'), style: AppText.title.copyWith(fontSize: 14, color: AppColors.primary600)),
                           ])),
                         ),
                       ),
                       Row(children: [
                         Expanded(child: Divider(color: AppColors.muted)),
-                        Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('أو', style: AppText.caption.copyWith(color: AppColors.textTertiary))),
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(tr('أو', 'or'), style: AppText.caption.copyWith(color: AppColors.textTertiary))),
                         Expanded(child: Divider(color: AppColors.muted)),
                       ]),
                       const SizedBox(height: 14),
-                      AppButton('المتابعة بدون حساب', kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () {
+                      AppButton(tr('المتابعة بدون حساب', 'Continue without an account'), kind: ButtonKind.outline, icon: Icons.person_outline_rounded, onPressed: () {
                         store.loginAsGuest();
                         _goHome();
                       }),
@@ -253,10 +253,10 @@ class _LoginScreenState extends State<LoginScreen> {
               Padding(
                 padding: EdgeInsets.fromLTRB(30, 16, 30, 16 + MediaQuery.paddingOf(context).bottom),
                 child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text('بالمتابعة، أنت توافق على ', style: AppText.caption.copyWith(color: AppColors.textTertiary)),
+                  Text(tr('بالمتابعة، أنت توافق على ', 'By continuing, you agree to the '), style: AppText.caption.copyWith(color: AppColors.textTertiary)),
                   InkWell(
                     onTap: () => Navigator.of(context).pushNamed(Routes.privacy),
-                    child: Text('الشروط وسياسة الخصوصية', style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600)),
+                    child: Text(tr('الشروط وسياسة الخصوصية', 'Terms & Privacy Policy'), style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600)),
                   ),
                 ]),
               ),
@@ -282,16 +282,16 @@ class _LoginScreenState extends State<LoginScreen> {
 class PrivacyScreen extends StatelessWidget {
   const PrivacyScreen({super.key});
 
-  static const _sections = [
-    ('وش نحفظ؟', 'فواتيرك وبيانات الضمان وطلبات الصيانة اللي تضيفها، واسمك، وصور الفواتير وبطاقات الضمان وصور طلبات الصيانة.'),
-    ('وين تنحفظ؟', 'على جوالك دائمًا. وإذا سجّلت بإيميلك، تنحفظ نسخة من بياناتك في حسابك على Google Firebase، وصورك على Amazon S3 (حاوية خاصة ومشفّرة)، عشان ترجع لو غيّرت جوالك.'),
-    ('الاستيراد من الإيميل', 'اختياري. لو ربطت Gmail، ناخذ صلاحية قراءة فقط وندوّر في إيميلات نون وأمازون وجرير وإكسترا بس. الإيميلات تنقرا على جوالك وما تنحفظ ولا ترتفع لأي مكان، وما تنحفظ أي فاتورة إلا لما تراجعها وتضغط «حفظ»، وبعدها نلغي الصلاحية.'),
-    ('رسائل البنك', 'اختياري. ضماني ما يقدر يقرا رسائلك؛ أنت اللي ترسل له رسالة الشراء (لصق أو مشاركة أو «الاختصارات»). تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون نص الرسالة ولا رقم البطاقة ولا الرصيد.'),
-    ('مين يقدر يشوفها؟', 'أنت بس. قواعد الحماية في قاعدة البيانات وتخزين الصور تمنع أي حساب ثاني من قراءة بياناتك أو صورك أو تعديلها، والاتصال مشفّر.'),
-    ('ما نبيع ولا نشارك', 'ما نشارك بياناتك مع أي جهة، وما فيه إعلانات ولا تتبّع.'),
-    ('الكاميرا والصور', 'نستخدم الكاميرا لمسح رمز QR وتصوير الفاتورة فقط، وقت ما تطلب أنت.'),
-    ('البصمة', 'قفل البصمة يتم بالكامل عن طريق نظام جوالك، وما توصلنا بصمتك أبدًا.'),
-    ('حذف بياناتك', 'تقدر تحذف كل فواتيرك من «حسابي ← حذف كل الفواتير»، وتحذف حسابك وكل بياناته وصوره من السحابة من «حسابي ← حذف الحساب». ولما تحذف فاتورة تنحذف صورها من السحابة بعد.'),
+  static List<(String, String)> get _sections => [
+    (tr('وش نحفظ؟', 'What do we save?'), tr('فواتيرك وبيانات الضمان وطلبات الصيانة والمصاريف اللي تضيفها، واسمك، وصور الفواتير وبطاقات الضمان وصور طلبات الصيانة.', 'The invoices, warranty details, repair requests and expenses you add, your name, and photos of your invoices, warranty cards and repair requests.')),
+    (tr('وين تنحفظ؟', 'Where is it saved?'), tr('على جوالك دائمًا. وإذا سجّلت بإيميلك، تنحفظ نسخة من بياناتك (بدون الصور) في حسابك على Google Firebase، عشان ترجع لو غيّرت جوالك. وصورك تبقى على جوالك بس وما ترتفع لأي مكان.', 'Always on your phone. If you sign up with your email, a copy of your data (without photos) is saved to your account on Google Firebase, so you get it back if you change phones. Your photos stay on your phone and are never uploaded.')),
+    (tr('الاستيراد من الإيميل', 'Importing from email'), tr('اختياري. لو ربطت Gmail، ناخذ صلاحية قراءة فقط وندوّر في إيميلات نون وأمازون وجرير وإكسترا بس. الإيميلات تنقرا على جوالك وما تنحفظ ولا ترتفع لأي مكان، وما تنحفظ أي فاتورة إلا لما تراجعها وتضغط «حفظ»، وبعدها نلغي الصلاحية.', 'Optional. If you connect Gmail, we get read-only access and search only emails from noon, Amazon, Jarir and eXtra. Emails are read on your phone and are never stored or uploaded. No invoice is saved until you review it and tap “Save”, and then we remove the access.')),
+    (tr('رسائل البنك', 'Bank messages'), tr('اختياري. ضماني ما يقدر يقرا رسائلك؛ أنت اللي ترسل له رسالة الشراء (لصق أو مشاركة أو «الاختصارات»). تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون نص الرسالة ولا رقم البطاقة ولا الرصيد.', 'Optional. Damani can’t read your messages; you send it the purchase message yourself (by pasting, sharing or Shortcuts). It’s read on your phone, and only the amount, store, date and category are saved — never the message text, card number or balance.')),
+    (tr('مين يقدر يشوفها؟', 'Who can see it?'), tr('أنت بس. قواعد الحماية في قاعدة البيانات تمنع أي حساب ثاني من قراءة بياناتك أو تعديلها، والاتصال مشفّر.', 'Only you. Our database security rules stop any other account from reading or changing your data, and the connection is encrypted.')),
+    (tr('ما نبيع ولا نشارك', 'We don’t sell or share'), tr('ما نشارك بياناتك مع أي جهة، وما فيه إعلانات ولا تتبّع.', 'We don’t share your data with anyone. There are no ads and no tracking.')),
+    (tr('الكاميرا والصور', 'Camera and photos'), tr('نستخدم الكاميرا لمسح رمز QR وتصوير الفاتورة فقط، وقت ما تطلب أنت.', 'We use the camera only to scan QR codes and photograph invoices, and only when you ask.')),
+    (tr('البصمة', 'Biometrics'), tr('قفل البصمة يتم بالكامل عن طريق نظام جوالك، وما توصلنا بصمتك أبدًا.', 'The app lock is handled entirely by your phone. We never receive your fingerprint or face data.')),
+    (tr('حذف بياناتك', 'Deleting your data'), tr('تقدر تحذف كل فواتيرك وطلباتك ومصاريفك من «حسابي ← حذف كل الفواتير»، وتحذف حسابك وكل بياناته من السحابة من «حسابي ← حذف الحساب».', 'To delete all your invoices, go to Profile and tap “Delete all invoices”. To delete your account and all its cloud data, go to Profile and tap “Delete account”.')),
   ];
 
   @override
@@ -299,7 +299,7 @@ class PrivacyScreen extends StatelessWidget {
         appBar: AppBar(
           backgroundColor: AppColors.bg,
           surfaceTintColor: Colors.transparent,
-          title: Text('الشروط وسياسة الخصوصية', style: AppText.h3),
+          title: Text(tr('الشروط وسياسة الخصوصية', 'Terms & Privacy Policy'), style: AppText.h3),
           iconTheme: IconThemeData(color: AppColors.textPrimary),
         ),
         body: ListView(
@@ -314,7 +314,7 @@ class PrivacyScreen extends StatelessWidget {
                   Text(body, style: AppText.body.copyWith(color: AppColors.textSecondary)),
                 ]),
               ),
-            Text('ضماني — مشروع مقرر تطوير تطبيقات الأندرويد، جامعة القصيم.', style: AppText.caption),
+            Text(tr('ضماني — مشروع مقرر تطوير تطبيقات الأندرويد، جامعة القصيم.', 'Damani — Android App Development course project, Qassim University.'), style: AppText.caption),
           ],
         ),
       );

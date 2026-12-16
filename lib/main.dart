@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -22,6 +24,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
   await store.load();
+  // أول مرة يفتح التطبيق: نمشي على لغة الجوال. واللي يستخدمه من قبل يبقى عربي لين يغيّرها من «حسابي»
+  if (!store.languageChosen) store.setLanguage(!store.onboarded && !store.loggedIn && WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'en' ? 'en' : 'ar');
   await tidyFiles();
   await Cloud.instance.init();
   await Reminders.init();
@@ -110,6 +114,7 @@ class DamaniApp extends StatefulWidget {
 
 class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
   late bool _dark = _wantDark();
+  bool _en = Lang.en;
 
   bool _wantDark() => switch (store.themeMode) {
         'dark' => true,
@@ -144,11 +149,15 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
     }
   }
 
-  /// إذا تغير الوضع (فاتح/داكن) نعيد رسم كل الشاشات المفتوحة بالألوان الجديدة.
+  /// إذا تغير الوضع (فاتح/داكن) أو اللغة نعيد رسم كل الشاشات المفتوحة.
   void _sync() {
     final d = _wantDark();
-    if (d == _dark) return;
-    setState(() => _dark = d);
+    if (d == _dark && _en == Lang.en) return;
+    if (_en != Lang.en) unawaited(Cloud.instance.setLanguage());
+    setState(() {
+      _dark = d;
+      _en = Lang.en;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       void mark(Element e) {
         e.markNeedsBuild();
@@ -161,12 +170,12 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'ضماني',
+        title: tr('ضماني', 'Damani'),
         navigatorKey: navigatorKey,
         builder: (context, child) => LockGate(child: ResponsiveFrame(child: child ?? const SizedBox.shrink())),
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(_dark),
-        locale: const Locale('ar'),
+        locale: Locale(Lang.code),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,

@@ -25,6 +25,7 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>ar</string>
+		<string>en</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>ضماني</string>

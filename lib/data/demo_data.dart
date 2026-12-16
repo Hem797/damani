@@ -35,39 +35,39 @@ class DemoData {
         );
 
     return [
-      p('washer', 'غسالة أوتوماتيك 9 كيلو', 'بيت الأجهزة', 'أجهزة منزلية', 2399, yearsAgo(2, plusDays: 8), 24,
+      p('washer', tr('غسالة أوتوماتيك 9 كيلو', 'Automatic washer 9 kg'), tr('بيت الأجهزة', 'Appliance House'), 'أجهزة منزلية', 2399, yearsAgo(2, plusDays: 8), 24,
           inv: 'INV-24-118842', vatNo: '300456789100003', serial: 'WM9-8KX2-55419'),
-      p('ac', 'مكيف سبليت 18 ألف وحدة', 'عالم التبريد', 'أجهزة منزلية', 2850, yearsAgo(2, plusDays: 16), 24,
+      p('ac', tr('مكيف سبليت 18 ألف وحدة', 'Split AC 18,000 BTU'), tr('عالم التبريد', 'Cooling World'), 'أجهزة منزلية', 2850, yearsAgo(2, plusDays: 16), 24,
           inv: 'INV-24-120931', vatNo: '300987654300003', serial: 'AC18-SP-90112'),
-      p('headphones', 'سماعة لاسلكية', 'عالم التقنية', 'إلكترونيات', 449, ago(2), 12,
+      p('headphones', tr('سماعة لاسلكية', 'Wireless headphones'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 449, ago(2), 12,
           inv: 'TW-26-004102', vatNo: '310122393500003', serial: 'HP-WL-22871', returnDays: 7),
-      p('phone', 'جوال ذكي 256 جيجا', 'عالم التقنية', 'إلكترونيات', 3799, ago(32), 24,
+      p('phone', tr('جوال ذكي 256 جيجا', 'Smartphone 256 GB'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 3799, ago(32), 24,
           inv: 'TW-26-003877', vatNo: '310122393500003', serial: 'SP-256-71920'),
-      p('vacuum', 'مكنسة روبوت', 'بيت الأجهزة', 'أجهزة منزلية', 1299, ago(51), 24,
+      p('vacuum', tr('مكنسة روبوت', 'Robot vacuum'), tr('بيت الأجهزة', 'Appliance House'), 'أجهزة منزلية', 1299, ago(51), 24,
           inv: 'INV-26-140021', vatNo: '300456789100003', serial: 'RV-X2-11408'),
-      p('camera', 'كاميرا رقمية', 'عالم التقنية', 'إلكترونيات', 1890, ago(88), 24, inv: 'TW-26-002210', vatNo: '310122393500003'),
-      p('desk', 'مكتب خشبي', 'ركن الأثاث', 'أثاث', 890, ago(118), 12, inv: 'RF-26-000981', vatNo: '311045672800003', serial: 'DSK-140-0093'),
-      p('fridge', 'ثلاجة 18 قدم', 'بيت الأجهزة', 'أجهزة منزلية', 3199, ago(160), 24, inv: 'INV-26-098812', vatNo: '300456789100003'),
-      p('watch', 'ساعة ذكية', 'عالم التقنية', 'إلكترونيات', 899, ago(201), 12, inv: 'TW-26-001342', vatNo: '310122393500003'),
-      p('chair', 'كرسي مكتب طبي', 'ركن الأثاث', 'أثاث', 650, ago(232), 12, inv: 'RF-26-000412', vatNo: '311045672800003'),
-      p('laptop', 'لابتوب 14 بوصة', 'عالم التقنية', 'إلكترونيات', 4299, ago(292), 24, inv: 'TW-26-000391', vatNo: '310122393500003'),
-      p('tv', 'تلفزيون 55 بوصة', 'عالم التقنية', 'إلكترونيات', 2899, ago(338), 24, inv: 'TW-25-009120', vatNo: '310122393500003'),
-      p('console', 'جهاز ألعاب', 'عالم التقنية', 'إلكترونيات', 2199, ago(377), 24, inv: 'TW-25-008411', vatNo: '310122393500003'),
-      p('sofa', 'كنب زاوية', 'ركن الأثاث', 'أثاث', 3400, ago(415), 24, inv: 'RF-25-000233', vatNo: '311045672800003'),
-      p('blender', 'خلاط كهربائي', 'بيت الأجهزة', 'أجهزة منزلية', 349, yearsAgo(1, plusDays: -40), 12, inv: 'INV-25-077120', vatNo: '300456789100003'),
+      p('camera', tr('كاميرا رقمية', 'Digital camera'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 1890, ago(88), 24, inv: 'TW-26-002210', vatNo: '310122393500003'),
+      p('desk', tr('مكتب خشبي', 'Wooden desk'), tr('ركن الأثاث', 'Furniture Corner'), 'أثاث', 890, ago(118), 12, inv: 'RF-26-000981', vatNo: '311045672800003', serial: 'DSK-140-0093'),
+      p('fridge', tr('ثلاجة 18 قدم', 'Refrigerator 18 cu ft'), tr('بيت الأجهزة', 'Appliance House'), 'أجهزة منزلية', 3199, ago(160), 24, inv: 'INV-26-098812', vatNo: '300456789100003'),
+      p('watch', tr('ساعة ذكية', 'Smartwatch'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 899, ago(201), 12, inv: 'TW-26-001342', vatNo: '310122393500003'),
+      p('chair', tr('كرسي مكتب طبي', 'Ergonomic office chair'), tr('ركن الأثاث', 'Furniture Corner'), 'أثاث', 650, ago(232), 12, inv: 'RF-26-000412', vatNo: '311045672800003'),
+      p('laptop', tr('لابتوب 14 بوصة', 'Laptop 14-inch'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 4299, ago(292), 24, inv: 'TW-26-000391', vatNo: '310122393500003'),
+      p('tv', tr('تلفزيون 55 بوصة', 'Smart TV 55-inch'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 2899, ago(338), 24, inv: 'TW-25-009120', vatNo: '310122393500003'),
+      p('console', tr('جهاز ألعاب', 'Game console'), tr('عالم التقنية', 'Tech World'), 'إلكترونيات', 2199, ago(377), 24, inv: 'TW-25-008411', vatNo: '310122393500003'),
+      p('sofa', tr('كنب زاوية', 'Corner sofa'), tr('ركن الأثاث', 'Furniture Corner'), 'أثاث', 3400, ago(415), 24, inv: 'RF-25-000233', vatNo: '311045672800003'),
+      p('blender', tr('خلاط كهربائي', 'Electric blender'), tr('بيت الأجهزة', 'Appliance House'), 'أجهزة منزلية', 349, yearsAgo(1, plusDays: -40), 12, inv: 'INV-25-077120', vatNo: '300456789100003'),
     ];
   }
 
   /// رمز QR بصيغة هيئة الزكاة والضريبة (TLV + Base64) لفاتورة تجريبية.
   static String zatcaQr({
-    String seller = 'عالم التقنية',
+    String? seller,
     String vatNo = '310122393500003',
     String? time,
     String total = '1149.00',
     String vat = '149.87',
   }) {
     final bytes = <int>[];
-    final fields = [seller, vatNo, time ?? DateTime.now().toUtc().toIso8601String().split('.').first, total, vat];
+    final fields = [seller ?? tr('عالم التقنية', 'Tech World'), vatNo, time ?? DateTime.now().toUtc().toIso8601String().split('.').first, total, vat];
     for (var i = 0; i < fields.length; i++) {
       final v = utf8.encode(fields[i]);
       bytes

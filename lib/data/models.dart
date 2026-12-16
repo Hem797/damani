@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'lang.dart';
 import 'text_clean.dart';
+
+export 'lang.dart';
 
 enum WarrantyStatus { active, expiring, expired }
 
@@ -25,21 +28,30 @@ const maxStoredAmount = 100000000.0;
 
 double _safePrice(num v) => v.isFinite && v >= 0 ? (v > maxStoredAmount ? maxStoredAmount : v.toDouble()) : 0;
 
-// ─────────────────────────────── تنسيق التواريخ بالعربي ───────────────────────────────
+// ─────────────────────────────── تنسيق التواريخ ───────────────────────────────
 
-const arMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const arMonthsShort = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
+const _monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const _monthsEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const _monthsShortAr = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
+const _monthsShortEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-String fmtDate(DateTime d) => '${d.day} ${arMonths[d.month - 1]} ${d.year}';
-String fmtDateShort(DateTime d) => d.year == today.year ? '${d.day} ${arMonths[d.month - 1]}' : fmtDate(d);
-String fmtMonth(DateTime d) => '${arMonths[d.month - 1]} ${d.year}';
+/// أسماء الأشهر بلغة التطبيق.
+List<String> get monthNames => Lang.en ? _monthsEn : _monthsAr;
+List<String> get monthNamesShort => Lang.en ? _monthsShortEn : _monthsShortAr;
+
+// أسماء الشهور بالإنجليزي طويلة وتنقص في الخانات، فنختصرها مع اليوم (24 Dec 2026)
+String _dayMonth(DateTime d) => '${d.day} ${(Lang.en ? monthNamesShort : monthNames)[d.month - 1]}';
+String fmtDate(DateTime d) => '${_dayMonth(d)} ${d.year}';
+String fmtDateShort(DateTime d) => d.year == today.year ? _dayMonth(d) : fmtDate(d);
+String fmtMonth(DateTime d) => '${monthNames[d.month - 1]} ${d.year}';
 String fmtTime(DateTime d) {
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
-  return '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'ص' : 'م'}';
+  return '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? tr('ص', 'AM') : tr('م', 'PM')}';
 }
 
 /// «يوم واحد»، «يومان»، «5 أيام»، «16 يومًا».
-String daysWord(int n) => n == 1
+String daysWord(int n) => Lang.en ? nEn(n, 'day') : _daysAr(n);
+String _daysAr(int n) => n == 1
     ? 'يوم واحد'
     : n == 2
         ? 'يومان'
@@ -49,6 +61,7 @@ String daysWord(int n) => n == 1
 
 /// «6 أشهر»، «سنة»، «سنتان»، «3 سنوات».
 String monthsWord(int m) {
+  if (Lang.en) return m % 12 == 0 ? nEn(m ~/ 12, 'year') : nEn(m, 'month');
   if (m % 12 == 0) {
     final y = m ~/ 12;
     return y == 1 ? 'سنة' : y == 2 ? 'سنتان' : y <= 10 ? '$y سنوات' : '$y سنة';
@@ -57,14 +70,14 @@ String monthsWord(int m) {
 }
 
 /// «يومًا متبقيًا» / «أيام متبقية» حسب العدد.
-String daysLeftLabel(int n) => n >= 3 && n <= 10 ? 'أيام متبقية' : n == 2 ? 'يومان متبقيان' : n == 1 ? 'يوم متبقٍ' : 'يومًا متبقيًا';
-String monthsLeftLabel(int n) => n >= 3 && n <= 10 ? 'أشهر متبقية' : n == 2 ? 'شهران متبقيان' : n == 1 ? 'شهر متبقٍ' : 'شهرًا متبقيًا';
+String daysLeftLabel(int n) => Lang.en ? (n == 1 ? 'day left' : 'days left') : n >= 3 && n <= 10 ? 'أيام متبقية' : n == 2 ? 'يومان متبقيان' : n == 1 ? 'يوم متبقٍ' : 'يومًا متبقيًا';
+String monthsLeftLabel(int n) => Lang.en ? (n == 1 ? 'month left' : 'months left') : n >= 3 && n <= 10 ? 'أشهر متبقية' : n == 2 ? 'شهران متبقيان' : n == 1 ? 'شهر متبقٍ' : 'شهرًا متبقيًا';
 
 String relativeDay(DateTime d) {
   final diff = today.difference(dateOnly(d)).inDays;
-  if (diff == 0) return 'اليوم';
-  if (diff == 1) return 'أمس';
-  const days = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+  if (diff == 0) return tr('اليوم', 'Today');
+  if (diff == 1) return tr('أمس', 'Yesterday');
+  final days = Lang.en ? const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : const ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
   if (diff < 7) return days[d.weekday - 1];
   return fmtDateShort(d);
 }
@@ -91,28 +104,29 @@ Color categoryColor(String c) => switch (c) {
 /// أيقونة المنتج حسب اسمه، وإلا حسب فئته.
 IconData iconFor(String name, String category) {
   const keys = <(List<String>, IconData)>[
-    (['غسال', 'نشاف'], Icons.local_laundry_service_outlined),
-    (['مكيف', 'تكييف'], Icons.ac_unit_rounded),
-    (['سماع', 'ايربود', 'إيربود'], Icons.headphones_outlined),
-    (['جوال', 'هاتف', 'ايفون', 'آيفون', 'جالكسي'], Icons.smartphone_outlined),
-    (['لابتوب', 'حاسب', 'كمبيوتر', 'ماك'], Icons.laptop_outlined),
-    (['تلفزيون', 'تلفاز'], Icons.tv_outlined),
-    (['شاشة'], Icons.desktop_windows_outlined),
-    (['ساعة'], Icons.watch_outlined),
-    (['كاميرا'], Icons.photo_camera_outlined),
-    (['مكنسة'], Icons.cleaning_services_outlined),
-    (['ثلاج', 'فريزر'], Icons.kitchen_outlined),
-    (['فرن', 'مايكرو'], Icons.microwave_outlined),
-    (['خلاط', 'عصار', 'قهوة'], Icons.blender_outlined),
-    (['سخان'], Icons.water_drop_outlined),
-    (['مكتب', 'طاولة'], Icons.desk_outlined),
-    (['كرسي', 'كنب'], Icons.chair_outlined),
-    (['سرير'], Icons.bed_outlined),
-    (['جهاز ألعاب', 'بلايستيشن', 'سوني', 'اكس بوكس'], Icons.sports_esports_outlined),
-    (['تابلت', 'ايباد', 'آيباد'], Icons.tablet_android_outlined),
+    (['غسال', 'نشاف', 'washer', 'washing machine', 'dryer'], Icons.local_laundry_service_outlined),
+    (['مكيف', 'تكييف', 'air condition', 'split ac'], Icons.ac_unit_rounded),
+    (['سماع', 'ايربود', 'إيربود', 'headphone', 'earbud', 'airpod'], Icons.headphones_outlined),
+    (['جوال', 'هاتف', 'ايفون', 'آيفون', 'جالكسي', 'smartphone', 'iphone', 'galaxy'], Icons.smartphone_outlined),
+    (['لابتوب', 'حاسب', 'كمبيوتر', 'ماك', 'laptop', 'computer', 'macbook'], Icons.laptop_outlined),
+    (['تلفزيون', 'تلفاز', 'television', ' tv'], Icons.tv_outlined),
+    (['شاشة', 'monitor', 'screen'], Icons.desktop_windows_outlined),
+    (['ساعة', 'watch'], Icons.watch_outlined),
+    (['كاميرا', 'camera'], Icons.photo_camera_outlined),
+    (['مكنسة', 'vacuum'], Icons.cleaning_services_outlined),
+    (['ثلاج', 'فريزر', 'fridge', 'refrigerator', 'freezer'], Icons.kitchen_outlined),
+    (['فرن', 'مايكرو', 'oven', 'microwave'], Icons.microwave_outlined),
+    (['خلاط', 'عصار', 'قهوة', 'blender', 'juicer', 'coffee'], Icons.blender_outlined),
+    (['سخان', 'heater'], Icons.water_drop_outlined),
+    (['مكتب', 'طاولة', 'desk', 'table'], Icons.desk_outlined),
+    (['كرسي', 'كنب', 'chair', 'sofa'], Icons.chair_outlined),
+    (['سرير', 'bed'], Icons.bed_outlined),
+    (['جهاز ألعاب', 'بلايستيشن', 'سوني', 'اكس بوكس', 'playstation', 'xbox', 'console'], Icons.sports_esports_outlined),
+    (['تابلت', 'ايباد', 'آيباد', 'tablet', 'ipad'], Icons.tablet_android_outlined),
   ];
+  final low = name.toLowerCase();
   for (final (words, icon) in keys) {
-    if (words.any(name.contains)) return icon;
+    if (words.any(low.contains)) return icon;
   }
   return switch (category) {
     'إلكترونيات' => Icons.devices_other_outlined,
@@ -192,11 +206,11 @@ class Product {
 
   /// الشارة المختصرة في القوائم.
   String? get badge {
-    if (status == WarrantyStatus.expiring) return 'باقي ${daysWord(daysLeft)}';
+    if (status == WarrantyStatus.expiring) return tr('باقي ${daysWord(daysLeft)}', '${daysWord(daysLeft)} left');
     if (status == WarrantyStatus.expired) return null;
     final r = returnDaysLeft;
-    if (r != null) return 'استرجاع: ${daysWord(r)}';
-    if (addedToday) return 'جديد';
+    if (r != null) return tr('استرجاع: ${daysWord(r)}', 'Return: ${daysWord(r)}');
+    if (addedToday) return tr('جديد', 'New');
     return null;
   }
 
@@ -287,7 +301,11 @@ class Product {
 
 // ─────────────────────────────── طلب الضمان ───────────────────────────────
 
-const claimStages = ['تم إرسال الطلب', 'بانتظار رد المتجر', 'استلام الجهاز للصيانة', 'قيد الإصلاح', 'تم الإصلاح'];
+const _stagesAr = ['تم إرسال الطلب', 'بانتظار رد المتجر', 'استلام الجهاز للصيانة', 'قيد الإصلاح', 'تم الإصلاح'];
+const _stagesEn = ['Request sent', 'Waiting for the store', 'Device handed in', 'Being repaired', 'Repaired'];
+
+/// مراحل الطلب بلغة التطبيق (اللي ينحفظ هو رقم المرحلة).
+List<String> get claimStages => Lang.en ? _stagesEn : _stagesAr;
 
 class Claim {
   const Claim({

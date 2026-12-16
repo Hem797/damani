@@ -53,7 +53,7 @@ class EmailInvoice {
   final double? total;
   final DateTime date;
 
-  InvoiceDraft toDraft() => InvoiceDraft(store: store, date: date, total: total, name: name, invoiceNo: orderNo);
+  InvoiceDraft toDraft() => InvoiceDraft(store: label(store), date: date, total: total, name: name, invoiceNo: orderNo);
 }
 
 class EmailInvoiceParser {

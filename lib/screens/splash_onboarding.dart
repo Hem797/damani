@@ -60,9 +60,9 @@ class _SplashScreenState extends State<SplashScreen> {
                     child: const ShieldLogo(size: 84, white: true),
                   ),
                   const SizedBox(height: 18),
-                  Text('ضماني', style: AppText.display.copyWith(fontSize: 40, height: 1.4, color: Colors.white)),
+                  Text(tr('ضماني', 'Damani'), style: AppText.display.copyWith(fontSize: 40, height: 1.4, color: Colors.white)),
                   const SizedBox(height: 6),
-                  Text('لا فاتورة تضيع.. ولا ضمان يفوتك', style: AppText.bodyMedium.copyWith(fontSize: 15, color: Colors.white.withValues(alpha: 0.85))),
+                  Text(tr('لا فاتورة تضيع.. ولا ضمان يفوتك', 'Never lose an invoice. Never miss a warranty.'), style: AppText.bodyMedium.copyWith(fontSize: 15, color: Colors.white.withValues(alpha: 0.85))),
                 ]),
               ),
               Positioned(
@@ -72,7 +72,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 child: Column(children: [
                   const _LoadingDots(),
                   const SizedBox(height: 14),
-                  Text('الإصدار 1.0', style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.6))),
+                  Text(tr('الإصدار 1.0', 'Version 1.0'), style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.6))),
                 ]),
               ),
             ]),
@@ -130,10 +130,10 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _pc = PageController();
   int _i = 0;
-  static const _pages = [
-    ('كل فواتيرك في مكان واحد', 'امسح رمز QR في فاتورتك، ويحفظ ضماني بياناتها تلقائيًا خلال ثوانٍ — بلا أوراق ولا حبر يبهت.'),
-    ('ما يفوتك ضمان بعد اليوم', 'نحسب تاريخ انتهاء كل ضمان، وننبّهك قبلها بوقت كافٍ عشان تستفيد من حقك في الصيانة المجانية.'),
-    ('اعرف وين تروح فلوسك', 'إحصائيات واضحة لمصروفك حسب الشهر والفئة والمتجر، والضريبة اللي دفعتها خلال السنة.'),
+  static List<(String, String)> get _pages => [
+    (tr('كل فواتيرك في مكان واحد', 'All your invoices in one place'), tr('امسح رمز QR في فاتورتك، ويحفظ ضماني بياناتها تلقائيًا خلال ثوانٍ — بلا أوراق ولا حبر يبهت.', 'Scan the QR code on your invoice and Damani saves its details in seconds — no paper, no fading ink.')),
+    (tr('ما يفوتك ضمان بعد اليوم', 'Never miss a warranty again'), tr('نحسب تاريخ انتهاء كل ضمان، وننبّهك قبلها بوقت كافٍ عشان تستفيد من حقك في الصيانة المجانية.', 'We work out when each warranty ends and remind you in good time, so you can use your right to free repairs.')),
+    (tr('اعرف وين تروح فلوسك', 'See where your money goes'), tr('إحصائيات واضحة لمصروفك حسب الشهر والفئة والمتجر، والضريبة اللي دفعتها خلال السنة.', 'Clear stats on your spending by month, category and store, plus the VAT you paid this year.')),
   ];
 
   void _login() {
@@ -158,7 +158,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: Row(children: [
                   const ShieldLogo(size: 26),
                   const SizedBox(width: 8),
-                  Text('ضماني', style: AppText.title.copyWith(color: AppColors.primary700)),
+                  Text(tr('ضماني', 'Damani'), style: AppText.title.copyWith(color: AppColors.primary700)),
                   const Spacer(),
                   if (_i < 2)
                     OutlinedButton(
@@ -170,7 +170,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         minimumSize: const Size(0, 36),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                      child: Text('تخطي', style: AppText.captionMedium),
+                      child: Text(tr('تخطي', 'Skip'), style: AppText.captionMedium),
                     ),
                 ]),
               ),
@@ -215,7 +215,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
               child: AppButton(
-                _i < 2 ? 'التالي' : 'ابدأ الآن',
+                _i < 2 ? tr('التالي', 'Next') : tr('ابدأ الآن', 'Get started'),
                 icon: _i < 2 ? null : Icons.arrow_forward_rounded,
                 onPressed: () => _i < 2 ? _pc.nextPage(duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic) : _login(),
               ),
@@ -253,7 +253,7 @@ Widget _floatCard({required double left, required double top, required double wi
       top: top,
       width: width,
       child: Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: Lang.en ? TextDirection.ltr : TextDirection.rtl,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), boxShadow: AppShadows.card),
@@ -286,7 +286,7 @@ class _IlloScan extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(height: 10),
-                Text('جارِ القراءة...', textDirection: TextDirection.rtl, style: AppText.caption.copyWith(fontSize: 10, color: Colors.white.withValues(alpha: 0.75))),
+                Text(tr('جارِ القراءة...', 'Reading...'), textDirection: Lang.en ? TextDirection.ltr : TextDirection.rtl, style: AppText.caption.copyWith(fontSize: 10, color: Colors.white.withValues(alpha: 0.75))),
               ]),
             ),
           ),
@@ -294,12 +294,12 @@ class _IlloScan extends StatelessWidget {
         _floatCard(left: 20, top: 58, width: 132, child: Row(children: [
           const ProductTile(icon: Icons.storefront_outlined, size: 32, radius: 10),
           const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('عالم التقنية', style: AppText.label), Text('المتجر', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('عالم التقنية', 'Tech World'), style: AppText.label), Text(tr('المتجر', 'Store'), style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary))])),
         ])),
         _floatCard(left: 212, top: 170, width: 128, child: Row(children: [
           const ProductTile(icon: Icons.payments_outlined, tone: Tone.gold, size: 32, radius: 10),
           const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Money(1149, size: 12, currencySize: 9), Text('الإجمالي', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Money(1149, size: 12, currencySize: 9), Text(tr('الإجمالي', 'Total'), style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary))])),
         ])),
         Positioned(
           left: 220,
@@ -326,12 +326,12 @@ class _IlloReminder extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Color(0x2410201D), blurRadius: 30, offset: Offset(0, 14))]),
             child: Column(children: [
-              Container(height: 44, color: AppColors.primary600, alignment: Alignment.center, child: Text('نوفمبر 2026', style: AppText.title.copyWith(fontSize: 13, color: Colors.white))),
+              Container(height: 44, color: AppColors.primary600, alignment: Alignment.center, child: Text(tr('نوفمبر 2026', 'November 2026'), style: AppText.title.copyWith(fontSize: 13, color: Colors.white))),
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
                 child: Column(children: [
                   Text('25', style: AppText.display.copyWith(fontSize: 46, height: 1.2)),
-                  Text('انتهاء الضمان', style: AppText.captionMedium.copyWith(color: AppColors.warning500)),
+                  Text(tr('انتهاء الضمان', 'Warranty ends'), style: AppText.captionMedium.copyWith(color: AppColors.warning500)),
                 ]),
               ),
             ]),
@@ -356,8 +356,8 @@ class _IlloReminder extends StatelessWidget {
           const ProductTile(icon: Icons.local_laundry_service_outlined, tone: Tone.warning, size: 34, radius: 11),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ضمان الغسالة ينتهي', style: AppText.label),
-            Text('بعد 8 أيام', style: AppText.label.copyWith(color: AppColors.warning500)),
+            Text(tr('ضمان الغسالة ينتهي', 'Washer warranty ends'), style: AppText.label),
+            Text(tr('بعد 8 أيام', 'in 8 days'), style: AppText.label.copyWith(color: AppColors.warning500)),
           ])),
         ])),
       ]);
@@ -375,12 +375,12 @@ class _IlloStats extends StatelessWidget {
         width: 216,
         height: 196,
         child: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: Lang.en ? TextDirection.ltr : TextDirection.rtl,
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Color(0x2410201D), blurRadius: 30, offset: Offset(0, 14))]),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Text('مصروفك الشهري', style: AppText.label.copyWith(color: AppColors.textSecondary)), const Spacer(), Icon(Icons.more_horiz_rounded, size: 18, color: AppColors.textTertiary)]),
+              Row(children: [Text(tr('مصروفك الشهري', 'Monthly spending'), style: AppText.label.copyWith(color: AppColors.textSecondary)), const Spacer(), Icon(Icons.more_horiz_rounded, size: 18, color: AppColors.textTertiary)]),
               Money(25557, size: 18, currencySize: 11),
               const SizedBox(height: 6),
               Expanded(
@@ -409,7 +409,7 @@ class _IlloStats extends StatelessWidget {
       _floatCard(left: 212, top: 196, width: 126, child: Row(children: [
         const ProductTile(icon: Icons.savings_outlined, tone: Tone.gold, size: 32, radius: 10),
         const SizedBox(width: 10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('الضريبة', style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary)), Money(3333, size: 12, currencySize: 9)])),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('الضريبة', 'VAT'), style: AppText.caption.copyWith(fontSize: 10, height: 1.4, color: AppColors.textTertiary)), Money(3333, size: 12, currencySize: 9)])),
       ])),
     ]);
   }

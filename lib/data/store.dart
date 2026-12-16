@@ -47,6 +47,21 @@ class AppStore extends ChangeNotifier {
   /// الوضع: system (حسب الجوال) أو light أو dark.
   String themeMode = 'system';
 
+  /// لغة التطبيق: 'ar' أو 'en'. إعداد للجوال نفسه: ما يرتفع للسحابة، وما ينمسح مع تسجيل الخروج.
+  String get language => Lang.code;
+
+  /// اختار المستخدم لغة (أو مشينا على لغة جواله أول مرة)؟
+  bool languageChosen = false;
+
+  void setLanguage(String code) {
+    Lang.en = code == 'en';
+    languageChosen = true;
+    _prefs?.setString('language', Lang.code);
+    if (isDemo) _products = DemoData.seed(); // البيانات التجريبية بنفس اللغة
+    if (isDemo) _saveProducts();
+    notifyListeners();
+  }
+
   List<Product> get products => List.unmodifiable(_products);
   List<Claim> get claims => List.unmodifiable(_claims);
 
@@ -65,6 +80,8 @@ class AppStore extends ChangeNotifier {
       return;
     }
     final p = _prefs!;
+    languageChosen = p.getString('language') != null;
+    Lang.en = p.getString('language') == 'en';
     damaged = p.getKeys().any((k) => k.endsWith('.bad'));
     if (p.getString('products') == null) {
       _products = DemoData.seed();
@@ -309,7 +326,7 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  String get displayName => userName.isEmpty ? 'مستخدم ضماني' : userName;
+  String get displayName => userName.isEmpty ? tr('مستخدم ضماني', 'Damani user') : userName == 'ضيف' ? tr('ضيف', 'Guest') : userName;
   String get initial => displayName.characters.first;
 
 
@@ -671,8 +688,8 @@ class AppStore extends ChangeNotifier {
         kind: NoticeKind.warranty,
         icon: Icons.schedule_rounded,
         tone: Tone.warning,
-        title: 'ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}',
-        body: '${p.store} — راجع الجهاز واطلب الصيانة قبل ${fmtDate(p.ends)}.',
+        title: tr('ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}', '${p.name}: warranty ends in ${daysWord(p.daysLeft)}'),
+        body: tr('${p.store} — راجع الجهاز واطلب الصيانة قبل ${fmtDate(p.ends)}.', '${p.store} — check the device and request any repair before ${fmtDate(p.ends)}.'),
         time: t.add(const Duration(hours: 9)),
         productId: p.id,
       ));
@@ -685,8 +702,8 @@ class AppStore extends ChangeNotifier {
         kind: NoticeKind.warranty,
         icon: Icons.assignment_return_rounded,
         tone: Tone.indigo,
-        title: 'باقي ${daysWord(r)} على مهلة الاسترجاع',
-        body: '${p.name} · ${p.store} — إذا ما ناسبك تقدر ترجعه قبل ${fmtDateShort(t.add(Duration(days: r)))}.',
+        title: tr('باقي ${daysWord(r)} على مهلة الاسترجاع', '${daysWord(r)} left to return it'),
+        body: tr('${p.name} · ${p.store} — إذا ما ناسبك تقدر ترجعه قبل ${fmtDateShort(t.add(Duration(days: r)))}.', '${p.name} · ${p.store} — if it’s not right for you, return it before ${fmtDateShort(t.add(Duration(days: r)))}.'),
         time: t.add(const Duration(hours: 10, minutes: 30)),
         productId: p.id,
       ));
@@ -698,8 +715,8 @@ class AppStore extends ChangeNotifier {
         kind: NoticeKind.invoice,
         icon: Icons.receipt_long_rounded,
         tone: Tone.primary,
-        title: 'تم حفظ فاتورة جديدة',
-        body: '${p.name} · ${fmt(p.price)} ر.س — الضمان ${monthsWord(p.warrantyMonths)} حتى ${fmtMonth(p.ends)}.',
+        title: tr('تم حفظ فاتورة جديدة', 'New invoice saved'),
+        body: tr('${p.name} · ${fmt(p.price)} ر.س — الضمان ${monthsWord(p.warrantyMonths)} حتى ${fmtMonth(p.ends)}.', '${p.name} · ${fmt(p.price)} SAR — ${monthsWord(p.warrantyMonths)} warranty until ${fmtMonth(p.ends)}.'),
         time: p.addedAt,
         productId: p.id,
       ));
@@ -711,8 +728,8 @@ class AppStore extends ChangeNotifier {
         kind: NoticeKind.claim,
         icon: c.done ? Icons.build_circle_rounded : Icons.send_rounded,
         tone: c.done ? Tone.primary : Tone.sky,
-        title: c.done ? 'تم إصلاح ${p?.name ?? 'الجهاز'}' : 'طلب الصيانة: ${claimStages[c.stage]}',
-        body: 'رقم الطلب ${c.number} · ${p?.store ?? ''}',
+        title: c.done ? tr('تم إصلاح ${p?.name ?? 'الجهاز'}', '${p?.name ?? 'Your device'} is fixed') : tr('طلب الصيانة: ${claimStages[c.stage]}', 'Repair request: ${claimStages[c.stage]}'),
+        body: tr('رقم الطلب ${c.number} · ${p?.store ?? ''}', 'Request no. ${c.number} · ${p?.store ?? ''}'),
         time: c.createdAt,
         claimId: c.id,
       ));
@@ -728,9 +745,9 @@ class AppStore extends ChangeNotifier {
         kind: NoticeKind.report,
         icon: Icons.insights_rounded,
         tone: Tone.sky,
-        title: 'تقرير ${arMonths[last.month - 1]} جاهز',
-        body: 'صرفت ${fmt(lastTotal)} ر.س في ${arMonths[last.month - 1]}'
-            '${diff == null ? '.' : diff < 0 ? '، أقل بـ ${-diff}% من ${arMonths[before.month - 1]}.' : '، أكثر بـ $diff% من ${arMonths[before.month - 1]}.'}',
+        title: tr('تقرير ${monthNames[last.month - 1]} جاهز', 'Your ${monthNames[last.month - 1]} report is ready'),
+        body: tr('صرفت ${fmt(lastTotal)} ر.س في ${monthNames[last.month - 1]}', 'You spent ${fmt(lastTotal)} SAR in ${monthNames[last.month - 1]}') +
+            (diff == null ? '.' : diff < 0 ? tr('، أقل بـ ${-diff}% من ${monthNames[before.month - 1]}.', ', ${-diff}% less than ${monthNames[before.month - 1]}.') : tr('، أكثر بـ $diff% من ${monthNames[before.month - 1]}.', ', $diff% more than ${monthNames[before.month - 1]}.')),
         time: DateTime(t.year, t.month, 1, 8),
       ));
     }

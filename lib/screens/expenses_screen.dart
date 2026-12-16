@@ -15,12 +15,12 @@ import 'main_shell.dart' show EmptyState;
 
 /// سبب تجاهل رسالة البنك بكلام واضح.
 String smsSkipText(SmsSkip s) => switch (s) {
-      SmsSkip.notPurchase => 'هذي الرسالة مو عملية شراء',
-      SmsSkip.otpOrTransfer => 'تجاهلناها: رمز تحقق أو حوالة أو عملية مرفوضة',
-      SmsSkip.noAmount => 'ما لقينا المبلغ في الرسالة',
-      SmsSkip.foreignCurrency => 'المبلغ بعملة أجنبية بدون المقابل بالريال — أضفه يدوي',
-      SmsSkip.tooLong => 'الرسالة طويلة زيادة',
-      SmsSkip.duplicate => 'هذي العملية مسجلة من قبل',
+      SmsSkip.notPurchase => tr('هذي الرسالة مو عملية شراء', 'This message isn’t a purchase'),
+      SmsSkip.otpOrTransfer => tr('تجاهلناها: رمز تحقق أو حوالة أو عملية مرفوضة', 'Skipped: it’s a verification code, a transfer or a declined transaction'),
+      SmsSkip.noAmount => tr('ما لقينا المبلغ في الرسالة', 'We couldn’t find the amount in this message'),
+      SmsSkip.foreignCurrency => tr('المبلغ بعملة أجنبية بدون المقابل بالريال — أضفه يدوي', 'The amount is in a foreign currency with no SAR value — add it manually'),
+      SmsSkip.tooLong => tr('الرسالة طويلة زيادة', 'This message is too long'),
+      SmsSkip.duplicate => tr('هذي العملية مسجلة من قبل', 'This transaction is already logged'),
     };
 
 /// يقرا رسائل البنك اللي وصلت وهو مقفل (من «الاختصارات» أو المشاركة)، ويعلّم المستخدم.
@@ -30,8 +30,8 @@ Future<void> checkBankInbox(BuildContext context) async {
   final (added, _) = await store.processBankInbox();
   if (added == 0 || !context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(added == 1 ? 'انسجل مصروف جديد من رسالة البنك' : 'انسجل $added مصاريف من رسائل البنك'),
-    action: SnackBarAction(label: 'عرض', onPressed: () => Navigator.of(context).pushNamed(Routes.expenses)),
+    content: Text(added == 1 ? tr('انسجل مصروف جديد من رسالة البنك', 'Logged a new expense from your bank message') : tr('انسجل $added مصاريف من رسائل البنك', 'Logged $added expenses from your bank messages')),
+    action: SnackBarAction(label: tr('عرض', 'View'), onPressed: () => Navigator.of(context).pushNamed(Routes.expenses)),
   ));
 }
 
@@ -67,7 +67,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       return;
     }
     setState(() => _month = DateTime(e.date.year, e.date.month));
-    Device.toast(context, 'انسجل ${fmt(e.amount, 2)} ر.س — ${e.category}', icon: Icons.check_circle_outline_rounded);
+    Device.toast(context, tr('انسجل ${fmt(e.amount, 2)} ر.س — ${e.category}', 'Logged ${fmt(e.amount, 2)} SAR — ${label(e.category)}'), icon: Icons.check_circle_outline_rounded);
   }
 
   Future<void> _edit([Expense? e]) => showModalBottomSheet<void>(
@@ -81,7 +81,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   Widget build(BuildContext context) {
     if (!Premium.canUse(Feature.bankSms)) {
-      return const Scaffold(body: SafeArea(child: Column(children: [TopBar(title: 'المصاريف'), Expanded(child: Center(child: EmptyState(icon: Icons.lock_outline_rounded, title: 'هذي الميزة غير متاحة')))])));
+      return Scaffold(body: SafeArea(child: Column(children: [TopBar(title: tr('المصاريف', 'Expenses')), Expanded(child: Center(child: EmptyState(icon: Icons.lock_outline_rounded, title: tr('هذي الميزة غير متاحة', 'This feature isn’t available'))))])));
     }
     return Scaffold(
       body: SafeArea(
@@ -101,8 +101,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             final isCurrent = _month.year == today.year && _month.month == today.month;
             return Column(children: [
               TopBar(
-                title: 'المصاريف',
-                subtitle: 'من رسائل البنك',
+                title: tr('المصاريف', 'Expenses'),
+                subtitle: tr('من رسائل البنك', 'From your bank messages'),
                 actions: [CircleIconButton(Icons.auto_mode_rounded, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SmsSetupScreen())))],
               ),
               Expanded(
@@ -110,21 +110,21 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
                   children: [
                     Row(children: [
-                      IconButton(tooltip: 'الشهر السابق', onPressed: () => setState(() => _month = prev), icon: const Icon(Icons.chevron_right_rounded)),
-                      Expanded(child: Text('${arMonths[_month.month - 1]} ${_month.year}', textAlign: TextAlign.center, style: AppText.title)),
+                      IconButton(tooltip: tr('الشهر السابق', 'Previous month'), onPressed: () => setState(() => _month = prev), icon: const Icon(Icons.chevron_left_rounded)),
+                      Expanded(child: Text('${monthNames[_month.month - 1]} ${_month.year}', textAlign: TextAlign.center, style: AppText.title)),
                       IconButton(
-                        tooltip: 'الشهر التالي',
+                        tooltip: tr('الشهر التالي', 'Next month'),
                         onPressed: isCurrent ? null : () => setState(() => _month = DateTime(_month.year, _month.month + 1)),
-                        icon: const Icon(Icons.chevron_left_rounded),
+                        icon: const Icon(Icons.chevron_right_rounded),
                       ),
                     ]),
                     AppCard(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('مصاريف الشهر', style: AppText.caption),
+                        Text(tr('مصاريف الشهر', 'Spent this month'), style: AppText.caption),
                         Money(total, size: 28, currencySize: 13),
                         if (prevTotal > 0 && total > 0)
                           Text(
-                            total >= prevTotal ? '${((total - prevTotal) / prevTotal * 100).round()}% أكثر من ${arMonths[prev.month - 1]}' : '${((prevTotal - total) / prevTotal * 100).round()}% أقل من ${arMonths[prev.month - 1]}',
+                            total >= prevTotal ? tr('${((total - prevTotal) / prevTotal * 100).round()}% أكثر من ${monthNames[prev.month - 1]}', '${((total - prevTotal) / prevTotal * 100).round()}% more than ${monthNames[prev.month - 1]}') : tr('${((prevTotal - total) / prevTotal * 100).round()}% أقل من ${monthNames[prev.month - 1]}', '${((prevTotal - total) / prevTotal * 100).round()}% less than ${monthNames[prev.month - 1]}'),
                             style: AppText.caption.copyWith(color: total >= prevTotal ? AppColors.warningText : AppColors.successText),
                           ),
                         if (cats.isNotEmpty) ...[
@@ -136,7 +136,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                 Row(children: [
                                   Icon(ExpenseCategory.icon(c.key), size: 18, color: ExpenseCategory.color(c.key)),
                                   const SizedBox(width: 8),
-                                  Expanded(child: Text(c.key, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600))),
+                                  Expanded(child: Text(label(c.key), style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600))),
                                   Text('${(c.value / total * 100).round()}%  ', style: AppText.caption),
                                   Money(c.value, size: 13),
                                 ]),
@@ -149,9 +149,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     ),
                     const SizedBox(height: 12),
                     Row(children: [
-                      Expanded(child: AppButton('الصق رسالة البنك', icon: Icons.content_paste_rounded, onPressed: _paste)),
+                      Expanded(child: AppButton(tr('الصق رسالة البنك', 'Paste bank message'), icon: Icons.content_paste_rounded, onPressed: _paste)),
                       const SizedBox(width: 8),
-                      AppButton('يدوي', expand: false, kind: ButtonKind.outline, icon: Icons.add_rounded, onPressed: () => _edit()),
+                      AppButton(tr('يدوي', 'Manual'), expand: false, kind: ButtonKind.outline, icon: Icons.add_rounded, onPressed: () => _edit()),
                     ]),
                     const SizedBox(height: 12),
                     if (store.expenses.isEmpty)
@@ -162,14 +162,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('سجّلها تلقائيًا', style: AppText.title),
-                              Text('كل رسالة شراء من البنك تنسجل لحالها — إعداد مرة وحدة', style: AppText.caption),
+                              Text(tr('سجّلها تلقائيًا', 'Log them automatically'), style: AppText.title),
+                              Text(tr('كل رسالة شراء من البنك تنسجل لحالها — إعداد مرة وحدة', 'Every purchase message from your bank is logged for you — set up once'), style: AppText.caption),
                             ]),
                           ),
-                          Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
+                          Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                         ]),
                       ),
-                    if (items.isEmpty && store.expenses.isNotEmpty) const EmptyState(icon: Icons.receipt_long_outlined, title: 'ما فيه مصاريف في هالشهر'),
+                    if (items.isEmpty && store.expenses.isNotEmpty) EmptyState(icon: Icons.receipt_long_outlined, title: tr('ما فيه مصاريف في هالشهر', 'No expenses this month')),
                     for (final (i, e) in items.indexed) ...[
                       if (i == 0 || dateOnly(items[i - 1].date) != dateOnly(e.date))
                         Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(relativeDay(e.date), style: AppText.captionMedium.copyWith(color: AppColors.textTertiary))),
@@ -200,8 +200,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.merchant, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
-                Text('${e.category} · ${fmtTime(e.date)}', style: AppText.caption),
+                Text(e.merchantName, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+                Text('${label(e.category)} · ${fmtTime(e.date)}', style: AppText.caption),
               ]),
             ),
             const SizedBox(width: 8),
@@ -232,8 +232,8 @@ class _PasteSmsSheetState extends State<PasteSmsSheet> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('الصق رسالة البنك', style: AppText.h3),
-            Text('انسخ رسالة الشراء من تطبيق الرسائل والصقها هنا. نص الرسالة ما ينحفظ — بس المبلغ والمحل والتاريخ.', style: AppText.caption),
+            Text(tr('الصق رسالة البنك', 'Paste bank message'), style: AppText.h3),
+            Text(tr('انسخ رسالة الشراء من تطبيق الرسائل والصقها هنا. نص الرسالة ما ينحفظ — بس المبلغ والمحل والتاريخ.', 'Copy the purchase message from your messages app and paste it here. The text isn’t saved — only the amount, store and date.'), style: AppText.caption),
             const SizedBox(height: 12),
             TextField(
               controller: _c,
@@ -242,11 +242,11 @@ class _PasteSmsSheetState extends State<PasteSmsSheet> {
               maxLines: 8,
               maxLength: BankSms.maxLength,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: 'شراء عبر نقاط البيع\nمبلغ: 45.50 SAR\nلدى: ...', counterText: ''),
+              decoration: InputDecoration(hintText: tr('شراء عبر نقاط البيع\nمبلغ: 45.50 SAR\nلدى: ...', 'POS Purchase\nAmount: 45.50 SAR\nAt: ...'), counterText: ''),
               style: AppText.body,
             ),
             const SizedBox(height: 12),
-            AppButton('سجّلها', icon: Icons.check_rounded, onPressed: _c.text.trim().length < 8 ? null : () => Navigator.of(context).pop(_c.text)),
+            AppButton(tr('سجّلها', 'Log it'), icon: Icons.check_rounded, onPressed: _c.text.trim().length < 8 ? null : () => Navigator.of(context).pop(_c.text)),
           ]),
         ),
       );
@@ -262,7 +262,7 @@ class ExpenseSheet extends StatefulWidget {
 
 class _ExpenseSheetState extends State<ExpenseSheet> {
   late final _amount = TextEditingController(text: widget.expense == null ? '' : fmtPlain(widget.expense!.amount));
-  late final _merchant = TextEditingController(text: widget.expense?.merchant ?? '');
+  late final _merchant = TextEditingController(text: widget.expense?.merchantName ?? '');
   late String _category = widget.expense?.category ?? 'أخرى';
   bool _tried = false;
 
@@ -283,7 +283,8 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
   void _save() {
     setState(() => _tried = true);
     final v = _value;
-    final m = cleanShort(_merchant.text, max: Expense.maxMerchant);
+    final typed = cleanShort(_merchant.text, max: Expense.maxMerchant);
+    final m = typed == widget.expense?.merchantName ? widget.expense!.merchant : typed; // ما غيّره: يبقى مثل ما انحفظ
     if (v == null || m.isEmpty) return;
     final e = widget.expense;
     if (e == null) {
@@ -302,14 +303,14 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
         padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(e == null ? 'مصروف جديد' : 'تعديل المصروف', style: AppText.h3),
-            if (e != null) Text('${fmtDate(e.date)} · ${fmtTime(e.date)}${e.source == 'sms' ? ' · من رسالة البنك' : ''}', style: AppText.caption),
+            Text(e == null ? tr('مصروف جديد', 'New expense') : tr('تعديل المصروف', 'Edit expense'), style: AppText.h3),
+            if (e != null) Text('${fmtDate(e.date)} · ${fmtTime(e.date)}${e.source == 'sms' ? tr(' · من رسالة البنك', ' · from a bank message') : ''}', style: AppText.caption),
             const SizedBox(height: 12),
             TextField(
               controller: _merchant,
               maxLength: Expense.maxMerchant,
               inputFormatters: const [LatinDigitsFormatter()],
-              decoration: InputDecoration(labelText: 'المحل', counterText: '', errorText: _tried && cleanText(_merchant.text).isEmpty ? 'اكتب اسم المحل' : null),
+              decoration: InputDecoration(labelText: tr('المحل', 'Store'), counterText: '', errorText: _tried && cleanText(_merchant.text).isEmpty ? tr('اكتب اسم المحل', 'Enter the store name') : null),
               style: AppText.bodyMedium,
             ),
             const SizedBox(height: 8),
@@ -318,30 +319,30 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: const [DecimalDigitsFormatter()],
               maxLength: 10,
-              decoration: InputDecoration(labelText: 'المبلغ', suffixText: 'ر.س', counterText: '', errorText: _tried && _value == null ? 'اكتب مبلغ صحيح' : null),
+              decoration: InputDecoration(labelText: tr('المبلغ', 'Amount'), suffixText: tr('ر.س', 'SAR'), counterText: '', errorText: _tried && _value == null ? tr('اكتب مبلغ صحيح', 'Enter a valid amount') : null),
               style: AppText.bodyMedium,
             ),
             const SizedBox(height: 12),
-            Text('التصنيف', style: AppText.title),
-            if (e != null) Text('نتذكره لـ «${e.merchant}» المرة الجاية', style: AppText.caption),
+            Text(tr('التصنيف', 'Category'), style: AppText.title),
+            if (e != null) Text(tr('نتذكره لـ «${e.merchantName}» المرة الجاية', 'We’ll remember it for “${e.merchantName}” next time'), style: AppText.caption),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final c in ExpenseCategory.all) SelectChip(c, icon: ExpenseCategory.icon(c), selected: _category == c, onTap: () => setState(() => _category = c)),
+              for (final c in ExpenseCategory.all) SelectChip(label(c), icon: ExpenseCategory.icon(c), selected: _category == c, onTap: () => setState(() => _category = c)),
             ]),
             const SizedBox(height: 16),
-            AppButton('حفظ', icon: Icons.check_rounded, onPressed: _save),
+            AppButton(tr('حفظ', 'Save'), icon: Icons.check_rounded, onPressed: _save),
             if (e != null) ...[
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
-                  child: AppButton('حوّلها لفاتورة ضمان', kind: ButtonKind.outline, icon: Icons.verified_outlined, height: 46, onPressed: () {
+                  child: AppButton(tr('حوّلها لفاتورة ضمان', 'Turn into a warranty invoice'), kind: ButtonKind.outline, icon: Icons.verified_outlined, height: 46, onPressed: () {
                     final nav = Navigator.of(context);
                     nav.pop();
                     nav.pushNamed(Routes.invoiceForm, arguments: InvoiceDraft(store: e.merchant == Expense.unknownMerchant ? null : e.merchant, total: e.amount, date: e.date));
                   }),
                 ),
                 const SizedBox(width: 8),
-                AppButton('حذف', expand: false, kind: ButtonKind.outline, icon: Icons.delete_outline_rounded, height: 46, onPressed: () {
+                AppButton(tr('حذف', 'Delete'), expand: false, kind: ButtonKind.outline, icon: Icons.delete_outline_rounded, height: 46, onPressed: () {
                   store.removeExpense(e.id);
                   Navigator.of(context).pop();
                 }),
@@ -357,77 +358,160 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
 /// خطوة في دليل الإعداد: عنوان قصير، وشرح بسيط، وصورة (من iOS 27 الحقيقي) عليها إطار أحمر على المكان اللي تضغطه.
 typedef SetupStep = ({String title, String text, String? image});
 
-/// خطوات التسجيل التلقائي (مرة وحدة).
-class SmsSetupScreen extends StatelessWidget {
+/// خطوات التسجيل التلقائي (مرة وحدة). الزر اللي فوق يبدّل الشرح **والصور** مع بعض:
+/// تطبيق «الاختصارات» يطلع بلغة الجوال، وممكن تختلف عن لغة ضماني.
+class SmsSetupScreen extends StatefulWidget {
   const SmsSetupScreen({super.key, this.ios});
 
   /// للاختبارات: نجبر شكل iPhone أو Android.
   final bool? ios;
 
-  static const iosSteps = <SetupStep>[
+  static const iosStepsAr = <SetupStep>[
     (title: 'افتح «الاختصارات»', text: 'اضغط السهم اللي فوق، بعدين اضغط «التحكم التلقائي».', image: 'assets/guide/ios_1.jpg'),
     (title: 'اضغط زر +', text: 'الزر اللي تحت في النص.', image: 'assets/guide/ios_2.jpg'),
     (title: 'اختر «رسالة»', text: 'اضغط «التحكم التلقائي» اللي فوق، وانزل شوي واضغط «رسالة».', image: 'assets/guide/ios_3.jpg'),
-    (title: 'اكتب اسم البنك', text: 'اضغط «المرسل» واكتب اسم البنك بالضبط مثل ما يطلع في رسائلك (مثل AlRajhiBank)، بعدين اضغط ✓.', image: 'assets/guide/ios_4.jpg'),
-    (title: 'اكتب كلمة «شراء»', text: 'اضغط «إضافة فلتر»، بعدين اضغط «نص» واكتب: شراء', image: 'assets/guide/ios_5.jpg'),
+    (title: 'اكتب اسم البنك', text: 'اضغط «المرسل» الفاتح واكتب اسم البنك بالضبط مثل ما يطلع في رسائلك (مثل AlRajhiBank). اضغط زر الإدخال في الكيبورد، وبعدها علامة الصح الزرقاء.', image: 'assets/guide/ios_4.jpg'),
+    (title: 'اكتب كلمة «شراء»', text: 'اضغط «إضافة فلتر»، بعدين اضغط «نص» واكتب: شراء\nلو رسائل بنكك بالإنجليزي، اكتب Purchase بدالها.', image: 'assets/guide/ios_5.jpg'),
     (title: 'أضف ضماني', text: 'في «بحث» اللي تحت اكتب: ضماني، واضغط «سجّل رسالة بنك في ضماني».', image: 'assets/guide/ios_6.jpg'),
     (title: 'اربط الرسالة', text: 'اضغط «نص الرسالة» واختر «إدخال الاختصار».', image: 'assets/guide/ios_7.jpg'),
     (title: 'خلاص!', text: 'اضغط السهم اللي فوق عشان ينحفظ. لازم تشوف الزر أخضر. من الحين أي رسالة شراء من البنك تنسجل لحالها.', image: 'assets/guide/ios_8.jpg'),
   ];
 
-  static const androidSteps = <SetupStep>[
+  /// أسماء الأزرار هنا نفس اللي في آيفون لغته إنجليزي بالضبط.
+  static const iosStepsEn = <SetupStep>[
+    (title: 'Open Shortcuts', text: 'Tap the arrow at the top, then tap “Automation”.', image: 'assets/guide/en/ios_1.jpg'),
+    (title: 'Tap +', text: 'It’s the button at the bottom center. If you see “Describe a shortcut”, tap “Edit” at the top.', image: 'assets/guide/en/ios_2.jpg'),
+    (title: 'Choose “Message”', text: 'Tap “Automation” at the top, scroll down a little and tap “Message”.', image: 'assets/guide/en/ios_3.jpg'),
+    (title: 'Enter your bank’s name', text: 'Tap the lighter “Sender” and type the bank’s name exactly as it appears in your messages (for example, AlRajhiBank). Tap return on the keyboard, then the blue check mark.', image: 'assets/guide/en/ios_4.jpg'),
+    (title: 'Enter the word “Purchase”', text: 'Tap “Add Filter”, then tap “Text” and type: Purchase\nIf your bank texts you in Arabic, type شراء instead.', image: 'assets/guide/en/ios_5.jpg'),
+    (title: 'Add Damani', text: 'In “Search” at the bottom, type Damani, then tap “Log bank message in Damani”.', image: 'assets/guide/en/ios_6.jpg'),
+    (title: 'Connect the message', text: 'Tap “Message Text”. Swipe the bar above the keyboard to the left until you see “Shortcut Input”, and tap it.', image: 'assets/guide/en/ios_7.jpg'),
+    (title: 'That’s it!', text: 'Tap the arrow at the top to save. The switch should be green. From now on, every purchase message from your bank is logged automatically.', image: 'assets/guide/en/ios_8.jpg'),
+  ];
+
+  static const androidStepsAr = <SetupStep>[
     (title: 'افتح رسالة البنك', text: 'في تطبيق الرسائل، اضغط مطوّل على رسالة الشراء.', image: null),
     (title: 'اختر «مشاركة»', text: 'وبعدها اختر «ضماني».', image: null),
     (title: 'خلاص!', text: 'تنسجل الرسالة وتتصنف لحالها.', image: null),
   ];
 
+  static const androidStepsEn = <SetupStep>[
+    (title: 'Open the bank message', text: 'In your messages app, touch and hold the purchase message.', image: null),
+    (title: 'Tap “Share”', text: 'Then choose “Damani”.', image: null),
+    (title: 'That’s it!', text: 'The purchase is logged and sorted automatically.', image: null),
+  ];
+
+  @override
+  State<SmsSetupScreen> createState() => _SmsSetupScreenState();
+}
+
+class _SmsSetupScreenState extends State<SmsSetupScreen> {
+  /// يبدأ بلغة التطبيق.
+  bool _en = Lang.en;
+
+  String _t(String ar, String en) => _en ? en : ar;
+
   @override
   Widget build(BuildContext context) {
-    final isIos = ios ?? (!kIsWeb && Platform.isIOS);
-    final steps = isIos ? iosSteps : androidSteps;
-    return Scaffold(
-      body: SafeArea(
-        child: Column(children: [
-          TopBar(title: 'التسجيل التلقائي', subtitle: isIos ? 'iPhone — مرة وحدة وخلاص' : 'Android'),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              children: [
-                for (final (i, s) in steps.indexed) Padding(padding: const EdgeInsets.only(bottom: 12), child: _StepCard(number: i + 1, step: s)),
-                if (isIos)
-                  AppCard(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('نصايح', style: AppText.title),
-                      const SizedBox(height: 6),
-                      Text('• عندك أكثر من بنك؟ اضغط + اللي جنب اسم البنك وأضف الثاني.', style: AppText.caption),
-                      const SizedBox(height: 4),
-                      Text('• ما اشتغل؟ افتح الاختصار ← زر ⓘ ← «الخصوصية»، وتأكد إن «السماح بالتشغيل عند القفل» و«ضماني» شغّالين.', style: AppText.caption),
-                    ]),
-                  ),
-                if (!isIos) Text('القراءة التلقائية للرسائل على أندرويد تحتاج موافقة خاصة من Google Play، فنستخدم المشاركة.', style: AppText.caption),
-                const SizedBox(height: 12),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary700),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'خصوصيتك: ضماني ما يقدر يقرا رسائلك. أنت اللي تحدد وش يوصله، والرسالة تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون رقم البطاقة ولا الرصيد. ورسائل رموز التحقق والحوالات تتجاهل.',
-                      style: AppText.caption,
+    final isIos = widget.ios ?? (!kIsWeb && Platform.isIOS);
+    final steps = isIos ? (_en ? SmsSetupScreen.iosStepsEn : SmsSetupScreen.iosStepsAr) : (_en ? SmsSetupScreen.androidStepsEn : SmsSetupScreen.androidStepsAr);
+    return Directionality(
+      textDirection: _en ? TextDirection.ltr : TextDirection.rtl,
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(children: [
+            TopBar(title: _t('التسجيل التلقائي', 'Automatic logging'), subtitle: isIos ? _t('iPhone — مرة وحدة وخلاص', 'iPhone — set up once') : 'Android'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: GuideLanguageSwitch(english: _en, onChanged: (v) => setState(() => _en = v)),
+            ),
+            Expanded(
+              child: ListView(
+                key: ValueKey(_en),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                children: [
+                  for (final (i, s) in steps.indexed) Padding(padding: const EdgeInsets.only(bottom: 12), child: _StepCard(number: i + 1, step: s, zoomLabel: _t('صورة الخطوة ${i + 1} — اضغط للتكبير', 'Picture for step ${i + 1} — tap to enlarge'))),
+                  if (isIos)
+                    AppCard(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_t('نصايح', 'Tips'), style: AppText.title),
+                        const SizedBox(height: 6),
+                        Text(_t('• عندك أكثر من بنك؟ اضغط + اللي جنب اسم البنك وأضف الثاني.', '• More than one bank? Tap + next to the bank’s name and add the other one.'), style: AppText.caption),
+                        const SizedBox(height: 4),
+                        Text(
+                          _t('• ما اشتغل؟ افتح الاختصار واضغط زر المعلومات (i) تحت، بعدين «الخصوصية»، وتأكد إن «السماح بالتشغيل عند القفل» و«ضماني» شغّالين.',
+                              '• Not working? Open the automation (tap “Edit” if you see it), tap the info button (i) at the bottom, then “Privacy”, and make sure “Allow Running When Locked” and “Damani” are on.'),
+                          style: AppText.caption,
+                        ),
+                      ]),
                     ),
-                  ),
-                ]),
-              ],
+                  if (!isIos) Text(_t('القراءة التلقائية للرسائل على أندرويد تحتاج موافقة خاصة من Google Play، فنستخدم المشاركة.', 'Reading messages automatically on Android needs special approval from Google Play, so we use sharing instead.'), style: AppText.caption),
+                  const SizedBox(height: 12),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary700),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _t('خصوصيتك: ضماني ما يقدر يقرا رسائلك. أنت اللي تحدد وش يوصله، والرسالة تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون رقم البطاقة ولا الرصيد. ورسائل رموز التحقق والحوالات تتجاهل.',
+                            'Your privacy: Damani can’t read your messages. You decide what it receives. Each message is read on your phone, and only the amount, store, date and category are saved — never the card number or balance. Verification codes and transfers are ignored.'),
+                        style: AppText.caption,
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// زر «عربي | English» فوق الدليل.
+class GuideLanguageSwitch extends StatelessWidget {
+  const GuideLanguageSwitch({super.key, required this.english, required this.onChanged});
+  final bool english;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(String name, bool en) {
+      final on = english == en;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(en),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: on ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+              child: Text(name, style: AppText.title.copyWith(fontSize: 14, color: on ? Colors.white : AppColors.textSecondary)),
             ),
           ),
-        ]),
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: TextDirection.rtl, // مكان الزرين ثابت مهما كانت اللغة
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
+        child: Row(children: [side('عربي', false), side('English', true)]),
       ),
     );
   }
 }
 
 class _StepCard extends StatelessWidget {
-  const _StepCard({required this.number, required this.step});
+  const _StepCard({required this.number, required this.step, required this.zoomLabel});
   final int number;
+  final String zoomLabel;
   final SetupStep step;
 
   @override
@@ -449,7 +533,7 @@ class _StepCard extends StatelessWidget {
         if (image != null) ...[
           const SizedBox(height: 10),
           Semantics(
-            label: 'صورة الخطوة $number — اضغط للتكبير',
+            label: zoomLabel,
             button: true,
             child: GestureDetector(
               onTap: () => showDialog<void>(

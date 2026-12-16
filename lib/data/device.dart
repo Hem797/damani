@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 import 'image_backup.dart';
+import 'lang.dart';
 import 'photo_clean.dart';
 
 /// معلومات التطبيق للدعم والخصوصية (نفسها اللي في صفحة المتجر).
@@ -111,7 +112,7 @@ class Device {
   }
 
   /// قائمة اختيار: الكاميرا أو المعرض.
-  static Future<String?> pickImageWithSheet(BuildContext context, {String title = 'إضافة صورة'}) async {
+  static Future<String?> pickImageWithSheet(BuildContext context, {String? title}) async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -122,18 +123,18 @@ class Device {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3)))),
             const SizedBox(height: 12),
-            Text(title, style: AppText.h3),
+            Text(title ?? tr('إضافة صورة', 'Add photo'), style: AppText.h3),
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.photo_camera_outlined, color: AppColors.primary600),
-              title: Text('التقاط بالكاميرا', style: AppText.bodyMedium),
+              title: Text(tr('التقاط بالكاميرا', 'Take a photo'), style: AppText.bodyMedium),
               onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.photo_library_outlined, color: AppColors.primary600),
-              title: Text('اختيار من المعرض', style: AppText.bodyMedium),
+              title: Text(tr('اختيار من المعرض', 'Choose from photos'), style: AppText.bodyMedium),
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
             ),
           ]),
@@ -161,14 +162,14 @@ class Device {
 
   /// «تواصل معنا»: إيميل الدعم إذا محدد، وإلا صفحة المشروع.
   static Future<bool> support() => AppInfo.supportEmail.isNotEmpty
-      ? email(to: AppInfo.supportEmail, subject: 'ملاحظة على تطبيق ضماني', body: '')
+      ? email(to: AppInfo.supportEmail, subject: tr('ملاحظة على تطبيق ضماني', 'Feedback on the Damani app'), body: '')
       : link(AppInfo.supportUrl);
 
   static Future<bool> maps(String query) => _open(Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}'));
 
-  static Future<void> copy(BuildContext context, String text, {String message = 'تم النسخ'}) async {
+  static Future<void> copy(BuildContext context, String text, {String? message}) async {
     await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) toast(context, message);
+    if (context.mounted) toast(context, message ?? tr('تم النسخ', 'Copied'));
   }
 
   static void toast(BuildContext context, String message, {IconData icon = Icons.check_circle_rounded}) {

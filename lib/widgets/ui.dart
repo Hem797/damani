@@ -116,9 +116,9 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (text, fg, bg, icon) = switch (status) {
-      WarrantyStatus.active => ('ساري', AppColors.success500, AppColors.success50, Icons.check_circle_rounded),
-      WarrantyStatus.expiring => ('ينتهي قريبًا', AppColors.warning500, AppColors.warning50, Icons.schedule_rounded),
-      WarrantyStatus.expired => ('منتهي', AppColors.danger500, AppColors.danger50, Icons.cancel_rounded),
+      WarrantyStatus.active => (tr('ساري', 'Active'), AppColors.success500, AppColors.success50, Icons.check_circle_rounded),
+      WarrantyStatus.expiring => (tr('ينتهي قريبًا', 'Expiring soon'), AppColors.warning500, AppColors.warning50, Icons.schedule_rounded),
+      WarrantyStatus.expired => (tr('منتهي', 'Expired'), AppColors.danger500, AppColors.danger50, Icons.cancel_rounded),
     };
     return Container(
       height: 24,
@@ -300,7 +300,7 @@ class Money extends StatelessWidget {
   Widget build(BuildContext context) => Text.rich(
         TextSpan(children: [
           TextSpan(text: fmt(amount, decimals), style: TextStyle(fontWeight: weight)),
-          TextSpan(text: ' ر.س', style: TextStyle(fontSize: currencySize ?? size * 0.72, fontWeight: FontWeight.w500)),
+          TextSpan(text: tr(' ر.س', ' SAR'), style: TextStyle(fontSize: currencySize ?? size * 0.72, fontWeight: FontWeight.w500)),
         ]),
         style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: size, height: 1.45, color: color),
       );
@@ -345,6 +345,8 @@ class SelectChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? Colors.white : AppColors.textSecondary;
+    // لو المكان ضيّق نصغّر الكلمة كاملة بدل ما تنقص
+    Widget whole(Widget row) => expand ? Center(child: FittedBox(fit: BoxFit.scaleDown, child: row)) : row;
     return Material(
       color: selected ? AppColors.primary600 : AppColors.surface,
       shape: StadiumBorder(side: selected ? BorderSide.none : BorderSide(color: AppColors.border)),
@@ -353,8 +355,8 @@ class SelectChip extends StatelessWidget {
         onTap: onTap,
         child: Container(
           height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          padding: EdgeInsets.symmetric(horizontal: expand ? 8 : 12),
+          child: whole(Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[Icon(icon, size: 17, color: selected ? Colors.white : AppColors.primary600), const SizedBox(width: 5)],
             Flexible(child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: AppText.caption.copyWith(fontSize: 13, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: fg))),
             if (count != null) ...[
@@ -367,7 +369,7 @@ class SelectChip extends StatelessWidget {
                 child: Text('$count', style: AppText.label.copyWith(fontSize: 10, height: 1.2, color: fg)),
               ),
             ],
-          ]),
+          ])),
         ),
       ),
     );

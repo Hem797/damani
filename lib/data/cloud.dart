@@ -151,10 +151,21 @@ class Cloud extends ChangeNotifier {
       await Firebase.initializeApp(options: options);
       // بدون نسخة Firestore على قرص الجوال: التطبيق عنده نسخته (store)، وكذا ما يبقى شي بعد الخروج.
       FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
+      await setLanguage();
       await dropGhostSession(FirebaseAuth.instance);
       attach(FirebaseAuth.instance, FirebaseFirestore.instance, images: ImageFiles.cloudEnabled ? S3ImageStorage(endpoint: Uri.parse(S3Config.endpoint), idToken: () async => FirebaseAuth.instance.currentUser?.getIdToken()) : null);
     } catch (e) {
       debugPrint('Cloud.init failed: ${e.runtimeType}');
+    }
+  }
+
+  /// إيميلات التأكيد و«نسيت كلمة المرور» توصل بلغة التطبيق.
+  Future<void> setLanguage() async {
+    if (FirebaseConfig.options == null || Firebase.apps.isEmpty) return;
+    try {
+      await FirebaseAuth.instance.setLanguageCode(Lang.code);
+    } catch (e) {
+      debugPrint('Cloud.setLanguage failed: ${e.runtimeType}');
     }
   }
 
@@ -1033,25 +1044,25 @@ class Cloud extends ChangeNotifier {
   }
 }
 
-const _weakPassword = 'كلمة المرور ضعيفة — 8 أحرف على الأقل ومعها رقم';
+String get _weakPassword => tr('كلمة المرور ضعيفة — 8 أحرف على الأقل ومعها رقم', 'Weak password — use at least 8 characters, including a number');
 
 /// رسالة مفهومة لأخطاء تسجيل الدخول.
 String authMessage(Object e) {
   if (e is RateLimited) return e.message;
   if (e is FirebaseAuthException) {
     return switch (e.code) {
-      'invalid-email' => 'صيغة الإيميل غير صحيحة',
-      'user-not-found' || 'wrong-password' || 'invalid-credential' || 'INVALID_LOGIN_CREDENTIALS' => 'الإيميل أو كلمة المرور غير صحيحة',
-      'email-already-in-use' => 'هذا الإيميل مسجّل من قبل — سجّل دخول',
+      'invalid-email' => tr('صيغة الإيميل غير صحيحة', 'That email address isn’t valid'),
+      'user-not-found' || 'wrong-password' || 'invalid-credential' || 'INVALID_LOGIN_CREDENTIALS' => tr('الإيميل أو كلمة المرور غير صحيحة', 'Incorrect email or password'),
+      'email-already-in-use' => tr('هذا الإيميل مسجّل من قبل — سجّل دخول', 'This email is already registered — sign in instead'),
       'weak-password' || 'password-does-not-meet-requirements' => _weakPassword,
       // أندرويد يرسل رفض سياسة كلمة المرور كخطأ عام، والسبب في نص الرسالة
       _ when (e.message ?? '').contains('PASSWORD_DOES_NOT_MEET_REQUIREMENTS') => _weakPassword,
-      'too-many-requests' => 'محاولات كثيرة، انتظر شوي وحاول مرة ثانية',
-      'network-request-failed' => 'النت ضعيف أو مقطوع — جرّبنا 3 مرات. تأكد من اتصالك وحاول مرة ثانية',
-      'user-disabled' => 'هذا الحساب موقوف',
-      'requires-recent-login' => 'سجّل دخول من جديد وحاول مرة ثانية',
-      _ => 'صار خطأ (${e.code})',
+      'too-many-requests' => tr('محاولات كثيرة، انتظر شوي وحاول مرة ثانية', 'Too many attempts. Wait a little and try again.'),
+      'network-request-failed' => tr('النت ضعيف أو مقطوع — جرّبنا 3 مرات. تأكد من اتصالك وحاول مرة ثانية', 'Weak or no connection — we tried 3 times. Check your connection and try again.'),
+      'user-disabled' => tr('هذا الحساب موقوف', 'This account is disabled'),
+      'requires-recent-login' => tr('سجّل دخول من جديد وحاول مرة ثانية', 'Sign in again and retry'),
+      _ => tr('صار خطأ (${e.code})', 'Something went wrong (${e.code})'),
     };
   }
-  return 'صار خطأ، حاول مرة ثانية';
+  return tr('صار خطأ، حاول مرة ثانية', 'Something went wrong. Please try again.');
 }

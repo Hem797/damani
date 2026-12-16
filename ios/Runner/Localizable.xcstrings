@@ -1,0 +1,74 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "سجّل رسالة بنك في ضماني" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سجّل رسالة بنك في ضماني"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log bank message in Damani"
+          }
+        }
+      }
+    },
+    "يسجّل رسالة الشراء من البنك كمصروف ويصنّفها. ما ينحفظ منها إلا المبلغ والمحل والتاريخ." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسجّل رسالة الشراء من البنك كمصروف ويصنّفها. ما ينحفظ منها إلا المبلغ والمحل والتاريخ."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logs your bank’s purchase message as an expense and sorts it into a category. Only the amount, store and date are kept."
+          }
+        }
+      }
+    },
+    "نص الرسالة" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نص الرسالة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message Text"
+          }
+        }
+      }
+    },
+    "سجّل ${message} في ضماني" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سجّل ${message} في ضماني"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log ${message} in Damani"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

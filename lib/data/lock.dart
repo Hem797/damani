@@ -20,10 +20,10 @@ class AppLock {
     }
   }
 
-  static Future<bool> authenticate([String reason = 'افتح ضماني']) async {
+  static Future<bool> authenticate([String? reason]) async {
     try {
       return await _auth.authenticate(
-          localizedReason: reason, persistAcrossBackgrounding: true);
+          localizedReason: reason ?? tr('افتح ضماني', 'Unlock Damani'), persistAcrossBackgrounding: true);
     } catch (e) {
       debugPrint('AppLock failed: ${e.runtimeType}');
       return false;
@@ -143,10 +143,10 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                     const Spacer(),
                     const ShieldLogo(size: 84, white: true),
                     const SizedBox(height: 16),
-                    Text('ضماني مقفل',
+                    Text(tr('ضماني مقفل', 'Damani is locked'),
                         style: AppText.h1.copyWith(color: Colors.white)),
                     const SizedBox(height: 6),
-                    Text('استخدم البصمة أو قفل جوالك للدخول',
+                    Text(tr('استخدم البصمة أو قفل جوالك للدخول', 'Use your fingerprint, face or phone passcode to get in'),
                         style: AppText.body.copyWith(
                             color: Colors.white.withValues(alpha: 0.85))),
                     const Spacer(),
@@ -167,7 +167,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                                     Icon(Icons.fingerprint_rounded,
                                         color: AppColors.primary700),
                                     const SizedBox(width: 8),
-                                    Text('فتح التطبيق',
+                                    Text(tr('فتح التطبيق', 'Unlock'),
                                         style: AppText.button.copyWith(
                                             color: AppColors.primary700)),
                                   ]),
