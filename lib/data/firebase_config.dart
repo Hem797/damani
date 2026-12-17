@@ -9,16 +9,18 @@ import 'package:flutter/foundation.dart';
 class FirebaseConfig {
   FirebaseConfig._();
 
-  static const projectId = 'damani-qu';
-  static const messagingSenderId = '446806047911';
-  static const storageBucket = 'damani-qu.firebasestorage.app';
+  static const projectId = 'damani-sa';
+  static const messagingSenderId = '917797450679';
+  static const storageBucket = 'damani-sa.firebasestorage.app';
 
-  static const androidApiKey = 'AIzaSyCD6NkCQpnKdCXYSCne8-rcj_VdNNE-3MI';
-  static const androidAppId = '1:446806047911:android:3a6dbf0dba97ac380baf82';
+  /// Firebase يحط هذا المفتاح في روابط الإيميل (التأكيد و«نسيت كلمة المرور») وتنفتح في المتصفح:
+  /// لا تقيّده بتطبيق أندرويد بس في Google Cloud، وإلا الروابط توقف.
+  static const androidApiKey = 'AIzaSyCp2kJyeGFbhkSoOQ_cPDgDKdcn6eAY6g0';
+  static const androidAppId = '1:917797450679:android:73018cfd3b8748b2e5ae32';
 
-  static const iosApiKey = 'AIzaSyCtv47pDtd8e2Qox2Mp9TZKuc4a7tr8g4s';
-  static const iosAppId = '1:446806047911:ios:cded5ad5c0d2fda10baf82';
-  static const iosBundleId = 'sa.edu.qu.damani';
+  static const iosApiKey = 'AIzaSyAmmEVUeTZs3PdgN7gFVGLs0WPoU_25i0c';
+  static const iosAppId = '1:917797450679:ios:5e6a19f46a43b7dae5ae32';
+  static const iosBundleId = 'com.damani.app';
 
   static const webApiKey = '';
   static const webAppId = '';

@@ -15,7 +15,7 @@ val keyProps = Properties().apply {
 }
 
 android {
-    namespace = "sa.edu.qu.damani"
+    namespace = "com.damani.app"
     // مكتبة التنبيهات و androidx.core تحتاج API 37
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "sa.edu.qu.damani"
+        applicationId = "com.damani.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

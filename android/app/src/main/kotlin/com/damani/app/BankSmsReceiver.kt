@@ -1,4 +1,4 @@
-package sa.edu.qu.damani
+package com.damani.app
 
 import android.content.BroadcastReceiver
 import android.content.Context

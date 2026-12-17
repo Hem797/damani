@@ -119,7 +119,7 @@ void main() {
         'app': 'damani',
         'version': 1,
         'user': {'name': 'x$rlo'},
-        'products': [product(image: '/data/user/0/sa.edu.qu.damani/shared_prefs/FlutterSharedPreferences.xml')],
+        'products': [product(image: '/data/user/0/com.damani.app/shared_prefs/FlutterSharedPreferences.xml')],
         'claims': [
           {'id': 'c1', 'productId': 'p1', 'issue': 'عطل', 'description': '', 'via': 'واتساب', 'createdAt': '2026-01-01T00:00:00.000', 'images': ['../../secret.db', '/etc/hosts']},
         ],

@@ -100,6 +100,7 @@ class AppStore extends ChangeNotifier {
     loggedIn = p.getBool('loggedIn') ?? false;
     ownerUid = p.getString('ownerUid');
     synced = p.getBool('synced') ?? false;
+    movedEmail = p.getString(_movedKey);
     onboarded = p.getBool('onboarded') ?? false;
     biometric = p.getBool('biometric') ?? false;
     autoSms = p.getBool(BankInbox.autoKey) ?? false;
@@ -252,11 +253,38 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  static const _projectKey = 'cloudProject', _movedKey = 'movedEmail';
+
+  /// الحسابات انتقلت لمشروع Firebase جديد، وبيانات هذا الجوال كانت لهذا الإيميل.
+  /// حسابه القديم ما يشتغل هنا، فيسجّل من جديد: بنفس الإيميل ترتفع بياناته لحسابه الجديد، وبغيره تنمسح (لشخص ثاني).
+  String? movedEmail;
+
+  /// يتنادى عند التشغيل بمشروع السحابة الحالي. لو تغيّر، نفك البيانات من الحساب القديم **بدون ما نمسحها**:
+  /// رقم الحساب (uid) يتغيّر في المشروع الجديد، وبدون هذا تنحسب بيانات شخص ثاني وتنمسح أول ما يسجّل.
+  void setCloudProject(String id) {
+    final p = _prefs;
+    if (p == null || p.getString(_projectKey) == id) return;
+    if (ownerUid != null) {
+      movedEmail = email;
+      p.setString(_movedKey, email);
+      loggedIn = false;
+      _saveUser();
+      setOwner(null); // ويلغي «متزامن» و«المعدّل»: كل اللي على الجوال يرتفع أول ما يسجّل
+    }
+    p.setString(_projectKey, id); // آخر شي: لو تسكّر التطبيق بالنص نعيدها
+  }
+
+  void clearMoved() {
+    movedEmail = null;
+    _prefs?.remove(_movedKey);
+  }
+
   /// يمسح كل بيانات المستخدم من الجوال (الفواتير والطلبات والصور والاسم والإيميل والتنبيهات) — عند الخروج أو حذف الحساب.
   Future<void> wipeDevice() async {
     await _prefs?.setBool(_wipingKey, true); // لو تسكّر التطبيق بالنص، يكمل المسح أول ما يفتح
     // صاحب البيانات ينشال **قبل** المسح: وإلا ينحسب المسح «المستخدم حذف كل فواتيره» وتنحذف من حسابه
     setOwner(null);
+    clearMoved();
     clearAll();
     _read = {};
     _prefs?.setStringList('read', const []);

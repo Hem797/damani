@@ -147,6 +147,7 @@ class Cloud extends ChangeNotifier {
   Future<void> init() async {
     final options = FirebaseConfig.options;
     if (options == null) return;
+    store.setCloudProject(options.projectId);
     try {
       await Firebase.initializeApp(options: options);
       // بدون نسخة Firestore على قرص الجوال: التطبيق عنده نسخته (store)، وكذا ما يبقى شي بعد الخروج.
@@ -372,7 +373,9 @@ class Cloud extends ChangeNotifier {
   Future<void> _afterSignIn({String? name}) async {
     final u = user!;
     // البيانات اللي على الجوال لحساب ثاني (مثلًا الجلسة انتهت بدون «تسجيل خروج»): ما تندمج في هذا الحساب.
-    if (store.ownerUid != null && store.ownerUid != u.uid) {
+    final moved = store.movedEmail;
+    final someoneElse = store.ownerUid != null ? store.ownerUid != u.uid : moved != null && moved.toLowerCase() != (u.email ?? '').toLowerCase();
+    if (someoneElse) {
       _applying = true;
       try {
         await store.wipeDevice();
@@ -382,6 +385,7 @@ class Cloud extends ChangeNotifier {
       _forget();
     }
     store.setOwner(u.uid);
+    store.clearMoved();
     store.login(email: u.email ?? '', name: name ?? u.displayName);
     await pull();
   }

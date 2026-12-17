@@ -21,7 +21,7 @@
 ## قبل أي شي (مرة وحدة)
 
 1. **إيميل التواصل:** اكتبه في `lib/data/device.dart` (`supportEmail`) وفي `listing.md`.
-2. **Firebase ✅ مربوط** (`damani-qu`). الباقي عليك: من التطبيق نفسه سوّ **حساب تجريبي للمراجعين** (إيميل وكلمة مرور جديدة)،
+2. **Firebase ✅ مربوط** (`damani-sa`). الباقي عليك: من التطبيق نفسه سوّ **حساب تجريبي للمراجعين** (إيميل وكلمة مرور جديدة)،
    واكتبه في خانة ملاحظات المراجعين داخل Play Console وApp Store Connect بس — **مو في أي ملف بالمستودع** (المستودع عام).
    - بعد أول رفع على Google Play: من **Play Console ← Setup ← App signing** انسخ **SHA-256 لمفتاح Google** وأضفه في
      Firebase ← Project settings ← تطبيق أندرويد ← Add fingerprint (عشان النسخة اللي يوقّعها Google تتعرّف عليها خدمات Google).
@@ -65,7 +65,7 @@
 ## App Store
 
 1. سجّل في https://developer.apple.com/programs ← ادفع 99 دولار/سنة.
-2. في https://developer.apple.com/account/resources/identifiers سجّل Bundle ID: `sa.edu.qu.damani`.
+2. في https://developer.apple.com/account/resources/identifiers سجّل Bundle ID: `com.damani.app`.
 3. في https://appstoreconnect.apple.com ← **Apps ← +** ← New App ← الاسم والـ Bundle ID ← اللغة العربية.
 4. على الماك (مرة وحدة) — المشروع منسوخ في `~/Desktop/damani` والحزم مثبّتة:
    - **Xcode ← Settings ← Accounts ← +** ← سجّل بحساب Apple Developer (المدفوع).
@@ -89,7 +89,7 @@
 
 ## قائمة مراجعة سريعة
 
-- [x] اسم الحزمة ثابت: `sa.edu.qu.damani`
+- [x] اسم الحزمة ثابت: `com.damani.app`
 - [x] نسخة أندرويد موقّعة بمفتاح خاص (AAB) — المفتاح على الماك ومتأكد من بصمته
 - [x] المسح الأمني النهائي (القواعد العشرين): [`docs/security-audit-2026-12-15.md`](../docs/security-audit-2026-12-15.md)
 - [x] قواعد Firestore مشددة ومختبرة (`tests/rules`)
@@ -102,7 +102,7 @@
 - [x] سياسة خصوصية على رابط عام
 - [x] التطبيق يشتغل بدون حساب (المراجعين يقدرون يجربونه)
 - [ ] إيميل التواصل
-- [x] ربط Firebase (`damani-qu`) والقواعد مرفوعة
+- [x] ربط Firebase (`damani-sa`) والقواعد مرفوعة
 - [ ] حساب تجريبي للمراجعين (يُكتب في المتجر بس)
 - [ ] حسابات المطوّر (وفيها التحقق بخطوتين)
 - [ ] تسجيل حساب Apple Developer في Xcode واختيار الـ Team

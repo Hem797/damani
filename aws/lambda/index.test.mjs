@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, test } from 'node:test';
 import { _resetLimits, _setCerts, LIMITS, MAX_BYTES, makeHandler, parseRequest, presign, verifyFirebaseToken } from './index.mjs';
 
-const PROJECT = 'damani-qu';
+const PROJECT = 'damani-sa';
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 const t = Math.floor(NOW / 1000);
 

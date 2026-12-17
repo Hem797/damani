@@ -6,7 +6,7 @@ Description: >-
 Parameters:
   FirebaseProjectId:
     Type: String
-    Default: damani-qu
+    Default: damani-sa
     AllowedPattern: '^[a-z0-9-]{4,30}$'
   AlertEmail:
     Type: String

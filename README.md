@@ -114,11 +114,14 @@ lib/
 
 ## ربط Firebase (الحساب والحفظ السحابي) — مرة وحدة
 
-> ✅ **مربوط:** المشروع `damani-qu` (قاعدة البيانات في الدمام `me-central2`، باقة Spark المجانية، وحماية من الحذف)،
+> ✅ **مربوط:** المشروع `damani-sa` (قاعدة البيانات في الدمام `me-central2`، باقة Spark المجانية، وحماية من الحذف)،
 > والدخول بالإيميل وكلمة المرور مفعّل، والقواعد مرفوعة، وبصمة مفتاح التوقيع مسجّلة. القيم في `lib/data/firebase_config.dart`.
 > لرفع القواعد بعد أي تعديل: `firebase deploy --only firestore:rules` (المشروع الافتراضي في `.firebaserc`).
 
 الخطوات تحت للمرجع لو احتجت تسويها من جديد في مشروع ثاني.
+
+> ⚠️ **مشروع جديد من سطر الأوامر:** Firebase يرسل روابط الإيميل أول مرة و`apiKey=` فيها فاضي، فتطلع «The selected page mode is invalid».
+> افتح Authentication في الـ Console، وانشر أي صفحة على Hosting مرة وحدة (وتقدر توقفها بعدها)، وبعدها أرسل رسالة تجربة وتأكد إن المفتاح موجود في الرابط.
 
 بدون هذي الخطوات التطبيق يشتغل كامل لكن على الجوال فقط (بدون حساب). كل شي مجاني (باقة Spark).
 
@@ -127,8 +130,8 @@ lib/
 3. **Build ← Firestore Database ← Create database** ← اختر أقرب موقع ← **Start in production mode**.
    بعدها افتح تبويب **Rules** وامسح اللي فيه والصق محتوى ملف `firestore.rules` من المشروع ← **Publish**.
 4. من ⚙️ **Project settings ← Your apps**:
-   - اضغط أيقونة أندرويد ← Package name: `sa.edu.qu.damani` ← **Register app** ← نزّل ملف `google-services.json`.
-   - اضغط أيقونة أبل ← Bundle ID: `sa.edu.qu.damani` ← **Register app** ← نزّل ملف `GoogleService-Info.plist`.
+   - اضغط أيقونة أندرويد ← Package name: `com.damani.app` ← **Register app** ← نزّل ملف `google-services.json`.
+   - اضغط أيقونة أبل ← Bundle ID: `com.damani.app` ← **Register app** ← نزّل ملف `GoogleService-Info.plist`.
 5. انسخ القيم من الملفين إلى `lib/data/firebase_config.dart`:
 
 | في الملف | من `google-services.json` | من `GoogleService-Info.plist` |

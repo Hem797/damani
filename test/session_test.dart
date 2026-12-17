@@ -63,6 +63,25 @@ void main() {
     await cloud.signOut(force: true);
   });
 
+  testWidgets('الحسابات انتقلت: شاشة الدخول تفتح على «حساب جديد» بإيميله، وتقول له فواتيره ما تضيع', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 740)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    store
+      ..login(email: 'ali@example.com', name: 'علي')
+      ..setOwner('old-uid')
+      ..setCloudProject('new-project');
+    cloud.attach(auth, db);
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.build(false), home: const Directionality(textDirection: TextDirection.rtl, child: LoginScreen())));
+    await tester.pump();
+    expect(find.text('حساب جديد'), findsOneWidget);
+    expect(find.textContaining('فواتيرك اللي على الجوال تنتقل لحسابك'), findsOneWidget);
+    expect(find.text('ali@example.com'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('جلسة باقية من تطبيق انحذف (الآيفون يحتفظ بها)', () {
     Future<MockFirebaseAuth> session() async {
       final a = MockFirebaseAuth(mockUser: user);

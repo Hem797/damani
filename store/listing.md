@@ -6,8 +6,8 @@
 
 | | |
 |:---|:---|
-| اسم الحزمة (Android) | `sa.edu.qu.damani` |
-| Bundle ID (iOS) | `sa.edu.qu.damani` |
+| اسم الحزمة (Android) | `com.damani.app` |
+| Bundle ID (iOS) | `com.damani.app` |
 | الإصدار | 1.0.0 |
 | اللغة الأساسية | العربية (ar) |
 | الفئة | Google Play: **الإنتاجية (Productivity)** — App Store: **Productivity** أساسية و **Finance** ثانوية |

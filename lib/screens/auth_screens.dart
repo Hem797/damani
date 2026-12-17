@@ -24,9 +24,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController(text: store.userName == 'ضيف' ? '' : store.userName);
-  final _email = TextEditingController(text: store.email);
+  final _email = TextEditingController(text: store.movedEmail ?? store.email);
   final _password = TextEditingController();
-  bool _signup = false;
+  bool _signup = store.movedEmail != null; // الحسابات انتقلت لخادم جديد: يحتاج يسجّل من جديد
   bool _hide = true;
   bool _busy = false;
 
@@ -153,6 +153,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       !_cloud
                           ? tr('اكتب اسمك وابدأ — فواتيرك تنحفظ على جوالك', 'Enter your name to start — your invoices are saved on this phone')
+                          : _signup && store.movedEmail != null
+                              ? tr('حدّثنا نظام الحسابات. سجّل من جديد بنفس إيميلك، وفواتيرك اللي على الجوال تنتقل لحسابك.', 'We’ve upgraded our account system. Sign up again with the same email, and the invoices on this phone will move to your account.')
                           : _signup
                               ? tr('سجّل بإيميلك عشان فواتيرك تنحفظ في السحابة وترجع لو غيّرت جوالك', 'Sign up with your email to back up your invoices and get them back if you change phones')
                               : tr('سجّل دخولك بإيميلك للمتابعة', 'Sign in with your email to continue'),

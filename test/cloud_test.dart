@@ -123,6 +123,59 @@ void main() {
     expect(store.ownerUid, 'u1');
   });
 
+  group('الحسابات انتقلت لمشروع Firebase جديد', () {
+    /// جوال عليه بيانات حساب من المشروع القديم، ومتزامنة معه (النسخة القديمة ما كانت تحفظ اسم المشروع).
+    Future<void> oldPhone() async {
+      store.clearAll();
+      store
+        ..login(email: 'ali@example.com', name: 'علي')
+        ..setOwner('old-project-uid')
+        ..add(_p('mine', 'ثلاجتي'))
+        ..setTouched(const {})
+        ..setSynced()
+        ..setCloudProject('new-project');
+    }
+
+    test('الفواتير تبقى على الجوال، ويطلب منه يسجّل من جديد', () async {
+      await oldPhone();
+      expect(store.products.single.name, 'ثلاجتي');
+      expect((store.loggedIn, store.ownerUid, store.synced, store.movedEmail), (false, null, false, 'ali@example.com'));
+      await store.load(); // سكّر التطبيق وفتحه
+      expect((store.products.single.name, store.movedEmail), ('ثلاجتي', 'ali@example.com'));
+    });
+
+    test('سجّل بنفس الإيميل: فواتيره ترتفع لحسابه الجديد وما ينحذف منها شي', () async {
+      await oldPhone();
+      await Cloud.instance.signIn('ali@example.com', 'secret123');
+      await _settle();
+      expect(store.products.single.name, 'ثلاجتي');
+      expect(await remoteNames(), ['ثلاجتي']);
+      expect((store.ownerUid, store.movedEmail), ('u1', null));
+    });
+
+    test('سجّل شخص ثاني على نفس الجوال: ما تروح له فواتير غيره', () async {
+      await oldPhone();
+      store.movedEmail = 'someone@example.com';
+      await Cloud.instance.signIn('ali@example.com', 'secret123');
+      await _settle();
+      expect(store.products.map((p) => p.name), isNot(contains('ثلاجتي')));
+      expect(await remoteNames(), isEmpty);
+    });
+
+    test('مرة وحدة بس: نفس المشروع ما يطلّعه من حسابه، ومن بدون حساب ما يتأثر', () async {
+      await oldPhone();
+      await Cloud.instance.signIn('ali@example.com', 'secret123');
+      store.setCloudProject('new-project');
+      expect((store.loggedIn, store.ownerUid), (true, 'u1'));
+      await Cloud.instance.signOut(force: true);
+      await store.wipeDevice();
+      store
+        ..loginAsGuest()
+        ..setCloudProject('another');
+      expect((store.loggedIn, store.movedEmail), (true, null));
+    });
+  });
+
   test('فاتورة قيمها غلط (Infinity) ما تكسر الحفظ ولا المزامنة', () async {
     store.clearAll();
     await Cloud.instance.signIn('ali@example.com', 'secret123');

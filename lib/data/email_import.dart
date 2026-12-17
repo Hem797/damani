@@ -19,7 +19,7 @@ import 'text_clean.dart';
 class GmailConfig {
   GmailConfig._();
 
-  /// معرّفات OAuth من Google Cloud (مشروع damani-qu). مو أسرار: معرّفات عامة لتطبيقات الجوال.
+  /// معرّفات OAuth من Google Cloud (مشروع damani-sa). مو أسرار: معرّفات عامة لتطبيقات الجوال.
   /// iOS: عميل «iOS» لنفس Bundle ID، و Info.plist لازم فيه REVERSED_CLIENT_ID كـ URL scheme.
   static const iosClientId = '';
 

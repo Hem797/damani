@@ -67,7 +67,7 @@ void main() {
     });
 
     test('فتح التطبيق من القائمة الأخيرة ما يسجّل نفس رسالة البنك مرتين', () {
-      expect(read('android/app/src/main/kotlin/sa/edu/qu/damani/MainActivity.kt'), contains('Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return'));
+      expect(read('android/app/src/main/kotlin/com/damani/app/MainActivity.kt'), contains('Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return'));
     });
 
     test('Gradle ينفحص ببصمته قبل ما يشتغل (ملف مبدّل ينرفض)', () {
@@ -154,7 +154,7 @@ void main() {
 
   group('صندوق رسائل البنك (Swift و Kotlin و Dart)', () {
     final swift = read('ios/Runner/BankMessageIntent.swift');
-    const dir = 'android/app/src/main/kotlin/sa/edu/qu/damani';
+    const dir = 'android/app/src/main/kotlin/com/damani/app';
     final kotlin = ['BankInbox.kt', 'BankSmsReceiver.kt', 'MainActivity.kt'].map((f) => read('$dir/$f')).join('\n');
     final dart = read('lib/data/bank_sms.dart');
 
