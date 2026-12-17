@@ -572,7 +572,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(title, style: AppText.title.copyWith(fontSize: 14)),
-                  Text(path == null ? sub : tr('تمت الإضافة · اضغط للتغيير', 'Added · tap to change'), style: AppText.caption.copyWith(color: path == null ? null : AppColors.success500)),
+                  Text(path == null ? sub : tr('تمت الإضافة · اضغط للتغيير', 'Added · tap to change'), style: AppText.caption.copyWith(color: path == null ? null : AppColors.successText)),
                 ]),
               ),
               if (path != null) const Icon(Icons.check_circle_rounded, color: AppColors.success500),

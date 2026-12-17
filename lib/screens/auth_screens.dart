@@ -275,7 +275,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _trust(IconData i, String t) => Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(color: const Color(0xFF08564B).withValues(alpha: 0.45), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: AppColors.onGradient, borderRadius: BorderRadius.circular(14)),
         child: Row(children: [Icon(i, size: 14, color: Colors.white), const SizedBox(width: 5), Text(t, style: AppText.label.copyWith(fontWeight: FontWeight.w500, color: Colors.white))]),
       );
 }

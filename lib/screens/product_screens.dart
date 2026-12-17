@@ -158,7 +158,7 @@ class ProductDetailsScreen extends StatelessWidget {
                         : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                             Icon(Icons.add_a_photo_outlined, color: AppColors.primary600),
                             const SizedBox(height: 4),
-                            Text(tr('إضافة', 'Add'), style: AppText.label.copyWith(fontSize: 11, color: AppColors.primary600)),
+                            Text(tr('إضافة', 'Add'), style: AppText.label.copyWith(fontSize: 11, color: AppColors.primary700)),
                           ]),
               ),
             )),

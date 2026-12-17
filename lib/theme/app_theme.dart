@@ -30,7 +30,7 @@ class AppColors {
 
   static Color get success50 => _c(0xFFE7F6EC, 0xFF11301D);
   static const success500 = Color(0xFF17A34A);
-  static Color get successText => _c(0xFF11803A, 0xFF5BD68A);
+  static Color get successText => _c(0xFF0F7535, 0xFF5BD68A);
   static Color get warning50 => _c(0xFFFEF3E2, 0xFF35270F);
   static const warning500 = Color(0xFFE58A0B);
   static Color get warningText => _c(0xFF9A5B05, 0xFFF5B656);
@@ -63,6 +63,8 @@ class AppColors {
     end: Alignment.bottomRight,
     colors: [Color(0xFF16A98F), Color(0xFF08564B)],
   );
+  /// خلفية خفيفة لنص أبيض فوق التدرّج: تغمّق بدل ما تفتّح، عشان النص يبقى واضح.
+  static final onGradient = const Color(0xFF08564B).withValues(alpha: 0.5);
   static const buttonGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

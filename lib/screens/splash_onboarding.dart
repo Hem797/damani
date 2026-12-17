@@ -332,7 +332,7 @@ class _IlloReminder extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
                 child: Column(children: [
                   Text('25', style: AppText.display.copyWith(fontSize: 46, height: 1.2)),
-                  Text(tr('انتهاء الضمان', 'Warranty ends'), style: AppText.captionMedium.copyWith(color: AppColors.warning500)),
+                  Text(tr('انتهاء الضمان', 'Warranty ends'), style: AppText.captionMedium.copyWith(color: AppColors.warningText)),
                 ]),
               ),
             ]),
@@ -358,7 +358,7 @@ class _IlloReminder extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr('ضمان الغسالة ينتهي', 'Washer warranty ends'), style: AppText.label),
-            Text(tr('بعد 8 أيام', 'in 8 days'), style: AppText.label.copyWith(color: AppColors.warning500)),
+            Text(tr('بعد 8 أيام', 'in 8 days'), style: AppText.label.copyWith(color: AppColors.warningText)),
           ])),
         ])),
       ]);

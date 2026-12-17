@@ -466,7 +466,7 @@ class _SummaryCard extends StatelessWidget {
                 height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(13)),
+                decoration: BoxDecoration(color: AppColors.onGradient, borderRadius: BorderRadius.circular(13)),
                 child: Text(n == 1 ? tr('منتج واحد', '1 product') : tr('$n منتج', '$n products'), style: AppText.label.copyWith(color: Colors.white)),
               ),
             ]),
@@ -480,7 +480,7 @@ class _SummaryCard extends StatelessWidget {
             Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(color: AppColors.onGradient, borderRadius: BorderRadius.circular(14)),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 fit(stat(store.count(WarrantyStatus.active), tr('ساري', 'Active'), const Color(0xFF5EE6A0))),
                 sep(),
@@ -1137,9 +1137,9 @@ class ProfileTab extends StatelessWidget {
                       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(store.displayName, style: AppText.h2.copyWith(fontSize: 19, color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
                         if (cloud.signedIn)
-                          Text(cloud.user?.email ?? '', textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85)))
+                          Text(cloud.user?.email ?? '', textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.95)))
                         else
-                          Text(cloud.enabled ? tr('بدون حساب — على هذا الجوال', 'No account — on this phone only') : tr('على هذا الجوال', 'On this phone'), style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
+                          Text(cloud.enabled ? tr('بدون حساب — على هذا الجوال', 'No account — on this phone only') : tr('على هذا الجوال', 'On this phone'), style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.95))),
                       ]),
                     ),
                     CircleIconButton(Icons.edit_outlined, label: tr('تعديل الاسم', 'Edit name'), size: 44, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false, onTap: () => _editName(context)),

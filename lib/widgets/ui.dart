@@ -116,8 +116,8 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (text, fg, bg, icon) = switch (status) {
-      WarrantyStatus.active => (tr('ساري', 'Active'), AppColors.success500, AppColors.success50, Icons.check_circle_rounded),
-      WarrantyStatus.expiring => (tr('ينتهي قريبًا', 'Expiring soon'), AppColors.warning500, AppColors.warning50, Icons.schedule_rounded),
+      WarrantyStatus.active => (tr('ساري', 'Active'), AppColors.successText, AppColors.success50, Icons.check_circle_rounded),
+      WarrantyStatus.expiring => (tr('ينتهي قريبًا', 'Expiring soon'), AppColors.warningText, AppColors.warning50, Icons.schedule_rounded),
       WarrantyStatus.expired => (tr('منتهي', 'Expired'), AppColors.dangerText, AppColors.danger50, Icons.cancel_rounded),
     };
     return Container(
@@ -402,7 +402,7 @@ class SelectChip extends StatelessWidget {
                 height: 18,
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: selected ? Colors.white.withValues(alpha: 0.22) : AppColors.bg, borderRadius: BorderRadius.circular(9)),
+                decoration: BoxDecoration(color: selected ? Colors.black.withValues(alpha: 0.18) : AppColors.bg, borderRadius: BorderRadius.circular(9)),
                 child: Text('$count', style: AppText.label.copyWith(fontSize: 10, height: 1.2, color: fg)),
               ),
             ],
