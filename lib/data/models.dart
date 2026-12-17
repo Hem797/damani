@@ -6,7 +6,14 @@ import 'text_clean.dart';
 
 export 'lang.dart';
 
-enum WarrantyStatus { active, expiring, expired }
+enum WarrantyStatus {
+  active,
+  expiring,
+  expired;
+
+  /// «ينتهي قريبًا» = آخر 30 يوم.
+  static WarrantyStatus of(int daysLeft) => daysLeft < 0 ? expired : daysLeft <= 30 ? expiring : active;
+}
 
 /// تاريخ اليوم بدون وقت.
 DateTime get today {
@@ -179,11 +186,7 @@ class Product {
   DateTime get ends => DateTime(purchased.year, purchased.month + warrantyMonths, purchased.day);
   int get totalDays => ends.difference(purchased).inDays;
   int get daysLeft => ends.difference(today).inDays;
-  WarrantyStatus get status => daysLeft < 0
-      ? WarrantyStatus.expired
-      : daysLeft <= 30
-          ? WarrantyStatus.expiring
-          : WarrantyStatus.active;
+  WarrantyStatus get status => WarrantyStatus.of(daysLeft);
 
   /// الأيام الباقية على مهلة الاسترجاع (null إذا انتهت أو غير مفعلة).
   int? get returnDaysLeft {
@@ -355,9 +358,43 @@ class Claim {
       );
 }
 
+// ─────────────────────────────── الوثائق ───────────────────────────────
+
+/// موعد انتهاء وثيقة (استمارة، إقامة...). النوع والتاريخ بس: ما نطلب رقمها ولا صورتها (القاعدة 13).
+class OfficialDoc {
+  const OfficialDoc({required this.id, required this.kind, required this.expires});
+  final String id, kind;
+  final DateTime expires;
+
+  /// نفس القائمة في firestore.rules.
+  static const kinds = ['استمارة السيارة', 'تأمين السيارة', 'رخصة القيادة', 'الإقامة', 'جواز السفر'];
+
+  /// التذكير قبل الانتهاء بعدد الأيام (مثل الضمان).
+  static const reminders = [30, 7, 1];
+
+  int get daysLeft => expires.difference(today).inDays;
+  WarrantyStatus get status => WarrantyStatus.of(daysLeft);
+
+  IconData get icon => switch (kind) {
+        'استمارة السيارة' => Icons.directions_car_outlined,
+        'تأمين السيارة' => Icons.car_crash_outlined,
+        'رخصة القيادة' => Icons.badge_outlined,
+        'جواز السفر' => Icons.travel_explore_outlined,
+        _ => Icons.contact_page_outlined,
+      };
+
+  Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'expires': expires.toIso8601String()};
+
+  factory OfficialDoc.fromJson(Map<String, dynamic> j) {
+    final kind = j['kind'] as String;
+    if (!kinds.contains(kind)) throw const FormatException('kind');
+    return OfficialDoc(id: j['id'] as String, kind: kind, expires: dateOnly(safeDate(DateTime.parse(j['expires'] as String))));
+  }
+}
+
 // ─────────────────────────────── الإشعارات ───────────────────────────────
 
-enum NoticeKind { warranty, invoice, claim, report }
+enum NoticeKind { warranty, invoice, claim, report, budget, document }
 
 class AppNotice {
   const AppNotice({required this.id, required this.kind, required this.icon, required this.tone, required this.title, required this.body, required this.time, this.productId, this.claimId});
@@ -371,11 +408,14 @@ class AppNotice {
 
 /// بيانات فاتورة قبل الحفظ (من مسح QR أو الإدخال اليدوي).
 class InvoiceDraft {
-  const InvoiceDraft({this.store, this.vatNo, this.date, this.total, this.vat, this.image, this.fromQr = false, this.name, this.invoiceNo});
+  const InvoiceDraft({this.store, this.vatNo, this.date, this.total, this.vat, this.image, this.fromQr = false, this.name, this.invoiceNo, this.expenseId});
   final String? store, vatNo, image;
 
   /// من إيميل المتجر (الميزة 5): اسم المنتج ورقم الطلب — المستخدم يراجعها قبل الحفظ.
   final String? name, invoiceNo;
+
+  /// من مصروف برسالة البنك: بعد الحفظ ما نسأله عن ضمانه مرة ثانية.
+  final String? expenseId;
   final DateTime? date;
   final double? total, vat;
   final bool fromQr;

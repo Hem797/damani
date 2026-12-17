@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import '../data/cloud.dart';
 import '../data/device.dart';
 import '../data/store.dart';
+import '../data/text_clean.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
-import '../data/text_clean.dart';
 import '../widgets/ui.dart';
 
 // ─────────────────────────────── تسجيل الدخول ───────────────────────────────
@@ -288,7 +288,7 @@ class PrivacyScreen extends StatelessWidget {
   const PrivacyScreen({super.key});
 
   static List<(String, String)> get _sections => [
-    (tr('وش نحفظ؟', 'What do we save?'), tr('فواتيرك وبيانات الضمان وطلبات الصيانة والمصاريف اللي تضيفها، واسمك، وصور الفواتير وبطاقات الضمان وصور طلبات الصيانة.', 'The invoices, warranty details, repair requests and expenses you add, your name, and photos of your invoices, warranty cards and repair requests.')),
+    (tr('وش نحفظ؟', 'What do we save?'), tr('فواتيرك وبيانات الضمان وطلبات الصيانة والمصاريف والميزانية اللي تضيفها، ونوع وثائقك وتاريخ انتهائها (بدون أرقامها ولا صورها)، واسمك، وصور الفواتير وبطاقات الضمان وصور طلبات الصيانة.', 'The invoices, warranty details, repair requests, expenses and budget you add, the type and expiry date of your documents (never their numbers or photos), your name, and photos of your invoices, warranty cards and repair requests.')),
     (tr('وين تنحفظ؟', 'Where is it saved?'), tr('على جوالك دائمًا. وإذا سجّلت بإيميلك، تنحفظ نسخة من بياناتك (بدون الصور) في حسابك على Google Firebase، عشان ترجع لو غيّرت جوالك. وصورك تبقى على جوالك بس وما ترتفع لأي مكان.', 'Always on your phone. If you sign up with your email, a copy of your data (without photos) is saved to your account on Google Firebase, so you get it back if you change phones. Your photos stay on your phone and are never uploaded.')),
     (tr('الاستيراد من الإيميل', 'Importing from email'), tr('اختياري. لو ربطت Gmail، ناخذ صلاحية قراءة فقط وندوّر في إيميلات نون وأمازون وجرير وإكسترا بس. الإيميلات تنقرا على جوالك وما تنحفظ ولا ترتفع لأي مكان، وما تنحفظ أي فاتورة إلا لما تراجعها وتضغط «حفظ»، وبعدها نلغي الصلاحية.', 'Optional. If you connect Gmail, we get read-only access and search only emails from noon, Amazon, Jarir and eXtra. Emails are read on your phone and are never stored or uploaded. No invoice is saved until you review it and tap “Save”, and then we remove the access.')),
     (tr('رسائل البنك', 'Bank messages'), !kIsWeb && Platform.isIOS
@@ -298,7 +298,7 @@ class PrivacyScreen extends StatelessWidget {
     (tr('ما نبيع ولا نشارك', 'We don’t sell or share'), tr('ما نشارك بياناتك مع أي جهة، وما فيه إعلانات ولا تتبّع.', 'We don’t share your data with anyone. There are no ads and no tracking.')),
     (tr('الكاميرا والصور', 'Camera and photos'), tr('نستخدم الكاميرا لمسح رمز QR وتصوير الفاتورة فقط، وقت ما تطلب أنت.', 'We use the camera only to scan QR codes and photograph invoices, and only when you ask.')),
     (tr('البصمة', 'Biometrics'), tr('قفل البصمة يتم بالكامل عن طريق نظام جوالك، وما توصلنا بصمتك أبدًا.', 'The app lock is handled entirely by your phone. We never receive your fingerprint or face data.')),
-    (tr('حذف بياناتك', 'Deleting your data'), tr('تقدر تحذف كل فواتيرك وطلباتك ومصاريفك من «حسابي ← حذف كل الفواتير»، وتحذف حسابك وكل بياناته من السحابة من «حسابي ← حذف الحساب».', 'To delete all your invoices, go to Profile and tap “Delete all invoices”. To delete your account and all its cloud data, go to Profile and tap “Delete account”.')),
+    (tr('حذف بياناتك', 'Deleting your data'), tr('تقدر تحذف كل فواتيرك وطلباتك ومصاريفك من «حسابي ← حذف كل الفواتير»، وكل وثيقة من صفحتها، وتحذف حسابك وكل بياناته من السحابة من «حسابي ← حذف الحساب».', 'To delete all your invoices, go to Profile and tap “Delete all invoices”. Delete a document from its own page. To delete your account and all its cloud data, go to Profile and tap “Delete account”.')),
   ];
 
   @override

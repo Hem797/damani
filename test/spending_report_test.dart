@@ -1,7 +1,7 @@
 // الميزة 3: تقرير المصاريف (شهري/سنوي، حسب الفئة والمتجر، ورسم أعمدة).
 import 'package:damani/data/rate_limit.dart';
 import 'package:damani/data/store.dart';
-import 'package:damani/screens/main_shell.dart';
+import 'package:damani/screens/stats_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

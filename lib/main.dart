@@ -12,13 +12,20 @@ import 'data/lock.dart';
 import 'data/reminders.dart';
 import 'data/store.dart';
 import 'screens/auth_screens.dart';
-import 'screens/flow_screens.dart';
-import 'screens/main_shell.dart';
+import 'screens/claim_screens.dart';
+import 'screens/documents_screen.dart';
 import 'screens/email_import_screen.dart';
 import 'screens/expenses_screen.dart';
-import 'screens/resale_screen.dart';
+import 'screens/invoice_form_screen.dart';
+import 'screens/main_shell.dart';
+import 'screens/month_summary_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'screens/product_screens.dart';
+import 'screens/resale_screen.dart';
+import 'screens/scan_screen.dart';
 import 'screens/splash_onboarding.dart';
+import 'screens/subscriptions_screen.dart';
+import 'screens/success_screen.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -29,9 +36,12 @@ Future<void> main() async {
   await tidyFiles();
   await Cloud.instance.init();
   await Reminders.init();
-  Reminders.onOpen = (id) => navigatorKey.currentState?.pushNamed(Routes.details, arguments: id);
-  Reminders.reschedule(store.products);
-  store.addListener(() => Reminders.reschedule(store.products));
+  Reminders.onOpen = (payload) {
+    if (navigatorKey.currentState case final nav?) openReminder(nav, payload);
+  };
+  void reschedule() => Reminders.reschedule(store.products, store.docs);
+  reschedule();
+  store.addListener(reschedule);
   runApp(const DamaniApp());
 }
 
@@ -82,6 +92,10 @@ class ResponsiveFrame extends StatelessWidget {
   }
 }
 
+/// ضغط على تنبيه: مسار شاشة (الميزانية أو الوثائق)، أو رقم منتج.
+void openReminder(NavigatorState nav, String payload) =>
+    payload == Routes.expenses || payload == Routes.documents ? nav.pushNamed(payload) : nav.pushNamed(Routes.details, arguments: payload);
+
 /// أسماء الشاشات (المسارات) في التطبيق.
 class Routes {
   Routes._();
@@ -104,6 +118,9 @@ class Routes {
   static const resale = '/resale';
   static const emailImport = '/email-import';
   static const expenses = '/expenses';
+  static const subscriptions = '/subscriptions';
+  static const monthSummary = '/month-summary';
+  static const documents = '/documents';
 }
 
 class DamaniApp extends StatefulWidget {
@@ -246,6 +263,12 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
         page = const NotificationsScreen();
       case Routes.expenses:
         page = const ExpensesScreen();
+      case Routes.subscriptions:
+        page = const SubscriptionsScreen();
+      case Routes.monthSummary:
+        page = MonthSummaryScreen(month: s.arguments is DateTime ? s.arguments as DateTime : today);
+      case Routes.documents:
+        page = const DocumentsScreen();
       case Routes.emailImport:
         page = const EmailImportScreen();
       case Routes.resale:

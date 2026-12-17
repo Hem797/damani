@@ -39,6 +39,12 @@ const labelsEn = <String, String>{
   'سفر ومواصلات': 'Travel & transport',
   'ترفيه': 'Entertainment',
   'غير معروف': 'Unknown',
+  // الوثائق
+  'استمارة السيارة': 'Car registration',
+  'تأمين السيارة': 'Car insurance',
+  'رخصة القيادة': 'Driving license',
+  'الإقامة': 'Residence permit (Iqama)',
+  'جواز السفر': 'Passport',
   // طلب الضمان
   'لا يعمل': 'Not working',
   'صوت مرتفع': 'Too noisy',

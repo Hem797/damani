@@ -93,6 +93,117 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// بطاقة تقترح خطوة على المستخدم: عنوان وسطر شرح وزر، ومعها «لا» اختياري.
+class CalloutCard extends StatelessWidget {
+  const CalloutCard({super.key, required this.icon, required this.title, required this.sub, required this.action, required this.onAction, this.dismiss, this.onDismiss, this.tone = Tone.gold});
+  final IconData icon;
+  final Tone tone;
+  final String title, sub, action;
+  final VoidCallback onAction;
+  final String? dismiss;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: AppCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ProductTile(icon: icon, tone: tone, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: AppText.title),
+                  Text(sub, style: AppText.caption),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: AppButton(action, kind: ButtonKind.secondary, height: 46, onPressed: onAction)),
+              if (dismiss != null) ...[
+                const SizedBox(width: 8),
+                TextButton(onPressed: onDismiss, style: TextButton.styleFrom(minimumSize: const Size(48, 46)), child: Text(dismiss!)),
+              ],
+            ]),
+          ]),
+        ),
+      );
+}
+
+/// يسأل قبل خطوة ما ترجع. true = وافق.
+Future<bool> confirmAction(BuildContext context, String title, String body, String action, {bool danger = false}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(title, style: AppText.h3),
+        content: Text(body, style: AppText.body),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('إلغاء', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action, style: TextStyle(color: danger ? AppColors.dangerText : AppColors.primary600, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    ) ??
+    false;
+
+/// نافذة سفلية بشكل التطبيق. [tall] للي فيها كتابة أو نص طويل: ما تنحصر بنص الشاشة.
+Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder, {bool tall = false}) => showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: tall,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: builder,
+    );
+
+/// المقبض الصغير فوق النافذة السفلية.
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({super.key});
+  @override
+  Widget build(BuildContext context) => Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3)));
+}
+
+/// نافذة اختيارات: مقبض وعنوان وتحته الخيارات.
+class OptionsSheet extends StatelessWidget {
+  const OptionsSheet({super.key, required this.title, required this.options});
+  final String title;
+  final List<Widget> options;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Center(child: SheetHandle()),
+            const SizedBox(height: 12),
+            Text(title, style: AppText.h3),
+            const SizedBox(height: 8),
+            ...options,
+          ]),
+        ),
+      );
+}
+
+/// حالة فارغة لطيفة.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, this.sub, this.action, this.onAction});
+  final IconData icon;
+  final String title;
+  final String? sub, action;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+        child: Column(children: [
+          Container(width: 72, height: 72, decoration: BoxDecoration(color: AppColors.primary50, shape: BoxShape.circle), child: Icon(icon, size: 34, color: AppColors.primary500)),
+          const SizedBox(height: 12),
+          Text(title, style: AppText.title, textAlign: TextAlign.center),
+          if (sub != null) Text(sub!, style: AppText.caption, textAlign: TextAlign.center),
+          if (action != null) ...[const SizedBox(height: 14), AppButton(action!, expand: false, icon: Icons.add_rounded, onPressed: onAction)],
+        ]),
+      );
+}
+
 /// أيقونة المنتج داخل مربع ملوّن.
 class ProductTile extends StatelessWidget {
   const ProductTile({super.key, required this.icon, this.tone = Tone.primary, this.size = 44, this.radius});
@@ -525,7 +636,7 @@ class DonutPainter extends CustomPainter {
 
 /// زوايا إطار المسح.
 class CornersPainter extends CustomPainter {
-  CornersPainter({this.color = AppColors.gold500, this.len = 22, this.width = 4});
+  const CornersPainter({this.color = AppColors.gold500, this.len = 22, this.width = 4});
   final Color color;
   final double len, width;
   @override

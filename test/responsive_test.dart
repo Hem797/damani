@@ -1,12 +1,17 @@
 // الشاشات تزبط على الجوالات الصغيرة والكبيرة والآيباد، وبخط كبير (إعدادات الجوال):
 // كل شاشة تنفتح على كل مقاس وما يطلع خطأ «overflow» (محتوى طالع برا الشاشة)، والزر الأساسي ظاهر.
+import 'dart:async';
+
 import 'package:damani/data/rate_limit.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/main.dart';
+import 'package:damani/screens/documents_screen.dart';
+import 'package:damani/screens/expenses_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/sample_data.dart';
 import 'test_fonts.dart';
 
 
@@ -40,6 +45,9 @@ const _routes = [
   Routes.privacy,
   Routes.onboarding,
   Routes.expenses,
+  Routes.documents,
+  Routes.subscriptions,
+  Routes.monthSummary,
   Routes.emailImport,
   Routes.resale,
 ];
@@ -52,6 +60,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await store.load(); // بيانات تجريبية: فواتير وطلبات صيانة
     store.login(email: '', name: 'عبدالرحمن بن عبدالعزيز الشهري'); // اسم طويل
+    fillExpensesAndDocs();
   });
 
   for (final (scale, lang) in [(1.0, 'ar'), (1.3, 'ar'), (1.0, 'en'), (1.3, 'en')]) {
@@ -75,6 +84,15 @@ void main() {
           current = route;
           navigatorKey.currentState!.pushNamedAndRemoveUntil(route, (_) => false);
           await tester.pump();
+          await tester.pump(const Duration(milliseconds: 800));
+        }
+        // النوافذ السفلية الجديدة
+        for (final sheet in [const BudgetSheet(), const DocumentSheet()]) {
+          current = '${sheet.runtimeType}';
+          unawaited(showModalBottomSheet<void>(context: navigatorKey.currentContext!, isScrollControlled: true, builder: (_) => sheet));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 800));
+          navigatorKey.currentState!.pop();
           await tester.pump(const Duration(milliseconds: 800));
         }
         FlutterError.onError = original;

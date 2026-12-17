@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { Timestamp, collectionGroup, deleteDoc, doc, getDoc, getDocs, collection, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, collection, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 let env;
 
@@ -253,3 +253,37 @@ describe('المصاريف (رسائل البنك)', () => {
   });
 });
 
+describe('الميزانية', () => {
+  test('رقم معقول بس، وصاحب الحساب بس', async () => {
+    const me = (o) => setDoc(doc(alice(), 'users/alice'), { updatedAt: serverTimestamp(), ...o }, { merge: true });
+    await assertSucceeds(me({ budget: 3000 }));
+    await assertSucceeds(me({ budget: 0.5 }));
+    await assertSucceeds(me({ budget: deleteField() }));
+    for (const budget of [0, -1, 1000001, '3000', null, [1]]) await assertFails(me({ budget }));
+    await assertFails(setDoc(doc(bob(), 'users/alice'), { budget: 10 }, { merge: true }));
+  });
+});
+
+describe('مواعيد الوثائق', () => {
+  const paper = (o = {}) => ({ id: 'd1', kind: 'جواز السفر', expires: '2027-03-01T00:00:00.000', updatedAt: serverTimestamp(), ...o });
+
+  test('صاحب الحساب يضيف ويقرا ويحذف، وغيره ممنوع', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/documents/d1'), paper()));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/documents')));
+    for (const db of [bob(), guest(), as('alice', 'anonymous')]) {
+      await assertFails(getDoc(doc(db, 'users/alice/documents/d1')));
+      await assertFails(setDoc(doc(db, 'users/alice/documents/d2'), paper({ id: 'd2' })));
+      await assertFails(deleteDoc(doc(db, 'users/alice/documents/d1')));
+    }
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/documents/d1')));
+  });
+
+  test('رقم الوثيقة أو أي حقل زايد ينرفض، والقيم الغلط', async () => {
+    const db = alice();
+    for (const bad of [{ number: '1234567890' }, { name: 'علي' }, { kind: 'hack' }, { kind: 5 }, { expires: 5 }, { expires: 'x'.repeat(41) }, { id: 'other' }, { updatedAt: Timestamp.fromMillis(0) }]) {
+      await assertFails(setDoc(doc(db, 'users/alice/documents/d3'), paper({ id: 'd3', ...bad })));
+    }
+    const { expires, ...noDate } = paper({ id: 'd3' });
+    await assertFails(setDoc(doc(db, 'users/alice/documents/d3'), noDate));
+  });
+});

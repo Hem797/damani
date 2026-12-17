@@ -15,8 +15,9 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['name', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'budget', 'updatedAt'])
         && optString(request.resource.data, 'name', 80)
+        && (!('budget' in request.resource.data) || (request.resource.data.budget is number && request.resource.data.budget > 0 && request.resource.data.budget <= 1000000))
         && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp);
 
       match /products/{docId} {
@@ -33,6 +34,12 @@ service cloud.firestore {
       match /expenses/{docId} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && validExpense(request.resource.data, docId) && writeRate();
+      }
+
+      // مواعيد الوثائق: النوع وتاريخ الانتهاء بس (بدون رقم الوثيقة ولا اسم صاحبها)
+      match /documents/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validDocument(request.resource.data, docId) && writeRate();
       }
     }
 
@@ -109,6 +116,14 @@ service cloud.firestore {
         && d.category in ['بقالة', 'مطاعم وقهوة', 'وقود وسيارة', 'تسوق', 'صحة', 'فواتير واشتراكات', 'سفر ومواصلات', 'ترفيه', 'أخرى']
         && str(d, 'date', 40)
         && (!('source' in d) || d.source in ['sms', 'manual']);
+    }
+
+    function validDocument(d, docId) {
+      return d.keys().hasOnly(['id', 'kind', 'expires', 'updatedAt'])
+        && d.keys().hasAll(['id', 'kind', 'expires', 'updatedAt'])
+        && validId(d, docId)
+        && d.kind in ['استمارة السيارة', 'تأمين السيارة', 'رخصة القيادة', 'الإقامة', 'جواز السفر']
+        && str(d, 'expires', 40);
     }
 
     function validClaim(d, docId) {

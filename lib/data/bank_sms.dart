@@ -256,6 +256,12 @@ class ExpenseCategorizer {
     return merchant.contains(w);
   }
 
+  /// اسم المحل فيه وحدة من هذي الكلمات؟
+  static bool mentions(String merchant, Iterable<String> words) {
+    final m = normalize(merchant);
+    return words.any((w) => _has(m, w));
+  }
+
   /// التصنيف: أول شي اللي اختاره المستخدم لنفس المحل، وبعدها الكلمات المعروفة، وإلا «أخرى».
   static String categorize(String merchant, {Iterable<Expense> history = const []}) {
     final m = normalize(merchant);

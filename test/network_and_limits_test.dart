@@ -29,7 +29,7 @@ void main() {
       for (var i = 0; i < 3; i++) {
         l.hit();
       }
-      expect(() => l.hit(), throwsA(isA<RateLimited>()));
+      expect(l.hit, throwsA(isA<RateLimited>()));
       now = now.add(const Duration(seconds: 30));
       expect(l.wait, const Duration(seconds: 30));
       now = now.add(const Duration(seconds: 30));
@@ -86,7 +86,7 @@ void main() {
           tries++;
           throw FirebaseAuthException(code: 'network-request-failed');
         }),
-        throwsA(isA<FirebaseAuthException>().having((e) => authMessage(e), 'message', contains('النت'))),
+        throwsA(isA<FirebaseAuthException>().having(authMessage, 'message', contains('النت'))),
       );
       expect(tries, 3);
     });
@@ -122,7 +122,7 @@ void main() {
       Cloud.instance.attach(MockFirebaseAuth(mockUser: MockUser(uid: 'u1', email: 'ali@example.com')), db);
     });
 
-    tearDown(() => Cloud.instance.signOut());
+    tearDown(Cloud.instance.signOut);
 
     test('بدون حساب: «محفوظة على جوالك»', () async {
       store.add(_p('g1'));

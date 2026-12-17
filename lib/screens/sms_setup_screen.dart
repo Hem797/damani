@@ -294,13 +294,7 @@ class _AndroidSetupState extends State<AndroidSetup> with WidgetsBindingObserver
       return _refresh();
     }
     // الإفصاح أول، وبعده نافذة النظام على طول. الإغلاق بأي طريقة غير «موافق» = لا.
-    final agreed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => SmsDisclosureSheet(english: widget.english),
-    );
+    final agreed = await showSheet<bool>(context, (_) => SmsDisclosureSheet(english: widget.english), tall: true);
     if (agreed != true || !mounted) return;
     setState(() => _busy = true);
     final r = await AutoSms.enable();

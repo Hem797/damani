@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/sample_data.dart';
 import 'test_fonts.dart';
 
 final _arabic = RegExp(r'[ء-ي]');
@@ -19,7 +20,7 @@ final _arabic = RegExp(r'[ء-ي]');
 /// نصوص عربي في الكود وما تنعرض للمستخدم بالإنجليزي، أو مقصودة.
 bool _allowed(String file, String text) {
   // قراءة رسائل البنك والإيميل، وجدول الترجمة نفسه
-  if (const ['bank_sms.dart', 'lang.dart', 'email_import.dart', 'text_clean.dart'].any(file.endsWith)) return true;
+  if (const ['bank_sms.dart', 'lang.dart', 'email_import.dart', 'text_clean.dart', 'warranty_hint.dart'].any(file.endsWith)) return true;
   if (labelsEn.containsKey(text)) return true; // قيمة محفوظة، وقت العرض تمر على label()
   if (const ['ضيف', 'العربية', 'عربي', 'Firebase غير مربوط'].contains(text)) return true;
   if (file.endsWith('models.dart')) return true; // الأشهر والأيام والأعداد: تحتها اختبار لحالها
@@ -113,7 +114,7 @@ void main() {
 
   test('كل الفئات والتصنيفات لها اسم إنجليزي', () {
     Lang.en = true;
-    for (final c in [...categories, ...ExpenseCategory.all]) {
+    for (final c in [...categories, ...ExpenseCategory.all, ...OfficialDoc.kinds]) {
       expect(label(c), isNot(matches(_arabic)), reason: c);
     }
     expect({for (final c in ExpenseCategory.all) label(c)}.length, ExpenseCategory.all.length, reason: 'تصنيفين بنفس الاسم');
@@ -137,8 +138,9 @@ void main() {
 
   test('التنبيهات ورسائل الحد بالإنجليزي', () {
     store.setLanguage('en');
+    fillExpensesAndDocs();
     final texts = [
-      for (final r in Reminders.plan(store.products)) ...[r.$2, r.$3],
+      for (final r in Reminders.plan(store.products, docs: store.docs)) ...[r.$2, r.$3],
       for (final n in store.notices) ...[n.title, n.body],
       RateLimited(const Duration(seconds: 20)).message,
       RateLimited(const Duration(minutes: 5)).message,
@@ -183,6 +185,7 @@ void main() {
     for (final (i, c) in ExpenseCategory.all.indexed) {
       store.addExpense(Expense(id: 'e$i', merchant: i == 0 ? Expense.unknownMerchant : 'Store $i', amount: 10.0 + i, category: c, date: DateTime.now(), source: 'sms'));
     }
+    fillExpensesAndDocs();
     await tester.pumpWidget(const DamaniApp());
     await tester.pump(const Duration(seconds: 3));
 
@@ -195,7 +198,7 @@ void main() {
 
     for (final route in const [
       Routes.login, Routes.home, Routes.invoices, Routes.stats, Routes.profile, Routes.invoiceForm, Routes.success, Routes.details,
-      Routes.claim, Routes.tracking, Routes.notifications, Routes.privacy, Routes.resale, Routes.expenses, Routes.emailImport, Routes.onboarding,
+      Routes.claim, Routes.tracking, Routes.notifications, Routes.privacy, Routes.resale, Routes.expenses, Routes.emailImport, Routes.documents, Routes.subscriptions, Routes.monthSummary, Routes.onboarding,
     ]) {
       navigatorKey.currentState!.pushNamedAndRemoveUntil(route, (_) => false);
       await tester.pump();

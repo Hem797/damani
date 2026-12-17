@@ -26,7 +26,7 @@ void main() {
     Cloud.instance.attach(auth, db);
   });
 
-  tearDown(() => Cloud.instance.signOut());
+  tearDown(Cloud.instance.signOut);
 
   test('البيانات التجريبية ما ترتفع، والفواتير الجديدة ترتفع وتنحذف', () async {
     expect(store.isDemo, isTrue);

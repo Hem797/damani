@@ -1,5 +1,6 @@
 // الميزة 4: «اعرضه للبيع» — صورة نظيفة بدون بيانات شخصية.
 import 'package:damani/data/rate_limit.dart';
+import 'package:damani/data/share_card.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/screens/resale_screen.dart';
 import 'package:flutter/material.dart';
@@ -111,7 +112,7 @@ void main() {
     testWidgets('البطاقة تتحول لصورة PNG', (tester) async {
       await open(tester);
       final key = (tester.widget<RepaintBoundary>(find.ancestor(of: find.byType(ResaleCard), matching: find.byType(RepaintBoundary)).first).key)! as GlobalKey;
-      final png = await tester.runAsync(() => ResaleScreenCapture.capture(key));
+      final png = await tester.runAsync(() => ShareCard.capture(key));
       expect(png, isNotNull);
       expect(png!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
     });

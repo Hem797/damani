@@ -4,11 +4,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../data/device.dart';
 import '../data/premium.dart';
 import '../data/store.dart';
+import '../data/text_clean.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
-import '../data/text_clean.dart';
-import 'main_shell.dart' show EmptyState;
 
 /// تفاصيل المنتج والضمان.
 class ProductDetailsScreen extends StatelessWidget {

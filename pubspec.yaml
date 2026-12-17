@@ -31,13 +31,13 @@ dependencies:
   image_picker: 1.2.4
   # قفل التطبيق بالبصمة (lib/data/lock.dart)
   local_auth: 3.0.2
-  # مسح رمز QR في الفاتورة (lib/screens/flow_screens.dart)
+  # مسح رمز QR في الفاتورة (lib/screens/scan_screen.dart)
   mobile_scanner: 7.5.0
   # مكان حفظ الصور وملف النسخة الاحتياطية
   path_provider: 2.1.6
   # عرض رمز QR للفاتورة
   qr_flutter: 4.1.0
-  # مشاركة ملف النسخة الاحتياطية (lib/data/backup.dart)
+  # مشاركة ملف النسخة الاحتياطية وصور البطاقات (lib/data/backup.dart و share_card.dart)
   share_plus: 13.3.1
   # حفظ الفواتير والإعدادات على الجوال (lib/data/store.dart)
   shared_preferences: 2.5.6

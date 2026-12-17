@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:damani/data/backup.dart';
 import 'package:damani/data/reminders.dart';
-import 'package:damani/theme/app_theme.dart';
 import 'package:damani/data/store.dart';
+import 'package:damani/theme/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -86,7 +86,7 @@ void main() {
       store.add(_p(daysAgo: 4, price: 1500, shop: 'ب', cat: 'أثاث'));
       expect(store.products.length, 2);
       expect(store.underWarrantyValue, 2000);
-      expect(store.topStores(store.products).first.$1, 'ب');
+      expect(store.byStore(store.products).first.name, 'ب');
       final share = store.categoryShare(store.products);
       expect(share.first.$1, 'أثاث');
       expect(share.first.$2, closeTo(0.75, 0.001));

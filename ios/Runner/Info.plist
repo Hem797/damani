@@ -10,6 +10,8 @@
 	<string>نستخدم الكاميرا لمسح رمز QR في الفاتورة وتصويرها.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>لقفل التطبيق وحماية فواتيرك.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>لحفظ صورة شاركتها من ضماني في ألبومك.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>لاختيار صورة الفاتورة أو بطاقة الضمان من المعرض.</string>
 	<key>LSApplicationQueriesSchemes</key>

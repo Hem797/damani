@@ -14,7 +14,9 @@ enum Feature {
   spendingReport(paid: true),
   resalePage(paid: true),
   emailImport(paid: true),
-  bankSms(paid: true);
+  bankSms(paid: true),
+  subscriptions(paid: true),
+  monthSummary(paid: true);
 
   const Feature({required this.paid});
 

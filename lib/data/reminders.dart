@@ -6,6 +6,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../theme/app_theme.dart' show fmt;
 import 'models.dart';
 
 /// تنبيهات النظام (تظهر حتى لو التطبيق مقفل): قبل انتهاء الضمان وقبل نهاية مهلة الاسترجاع.
@@ -16,11 +17,11 @@ class Reminders {
   static bool _ready = false;
   static Timer? _debounce;
 
-  /// يُستدعى عند الضغط على تنبيه، ويستلم رقم المنتج.
-  static void Function(String productId)? onOpen;
+  /// يُستدعى عند الضغط على تنبيه، ويستلم رقم المنتج أو مسار الشاشة.
+  static void Function(String payload)? onOpen;
 
-  /// رقم المنتج إذا انفتح التطبيق من تنبيه.
-  static String? launchProductId;
+  /// رقم المنتج (أو مسار الشاشة) إذا انفتح التطبيق من تنبيه.
+  static String? launchPayload;
 
   static bool get supported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
@@ -45,7 +46,7 @@ class Reminders {
         },
       );
       final launch = await _plugin.getNotificationAppLaunchDetails();
-      if (launch?.didNotificationLaunchApp ?? false) launchProductId = launch!.notificationResponse?.payload;
+      if (launch?.didNotificationLaunchApp ?? false) launchPayload = launch!.notificationResponse?.payload;
       _ready = true;
     } catch (e) {
       debugPrint('Reminders.init failed: ${e.runtimeType}');
@@ -63,10 +64,16 @@ class Reminders {
     }
   }
 
-  /// قائمة التنبيهات المستقبلية لكل المنتجات (وقت، عنوان، نص، رقم المنتج).
-  static List<(DateTime, String, String, String)> plan(List<Product> products, {DateTime? now}) {
+  /// قائمة التنبيهات المستقبلية للمنتجات والوثائق (وقت، عنوان، نص، رقم المنتج أو مسار الشاشة).
+  static List<(DateTime, String, String, String)> plan(List<Product> products, {List<OfficialDoc> docs = const [], DateTime? now}) {
     final n = now ?? DateTime.now();
     final out = <(DateTime, String, String, String)>[];
+    for (final doc in docs) {
+      for (final d in OfficialDoc.reminders) {
+        final at = DateTime(doc.expires.year, doc.expires.month, doc.expires.day - d, 9);
+        if (at.isAfter(n)) out.add((at, docTitle(doc, d), tr('جددها قبل ${fmtDate(doc.expires)}.', 'Renew it before ${fmtDate(doc.expires)}.'), documentsPayload));
+      }
+    }
     for (final p in products) {
       if (p.status == WarrantyStatus.expired) continue;
       for (final d in p.reminders) {
@@ -93,10 +100,40 @@ class Reminders {
   }
 
   /// يعيد جدولة كل التنبيهات (مع تأخير بسيط عشان ما يتكرر مع كل تعديل).
-  static void reschedule(List<Product> products) {
+  static void reschedule(List<Product> products, List<OfficialDoc> docs) {
     if (!supported) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 800), () => _schedule(products));
+    _debounce = Timer(const Duration(milliseconds: 800), () => _schedule(plan(products, docs: docs)));
+  }
+
+  static String docTitle(OfficialDoc d, int days) => days == 0 ? tr('${label(d.kind)}: آخر يوم اليوم', '${label(d.kind)} expires today') : tr('${label(d.kind)}: باقي ${daysWord(days)} على الانتهاء', '${label(d.kind)} expires in ${daysWord(days)}');
+
+  static String budgetTitle(int level) => level >= 100 ? tr('خلصت ميزانية الشهر', 'You’ve used this month’s budget') : tr('وصلت $level% من ميزانية الشهر', 'You’ve used $level% of this month’s budget');
+
+  /// وصل حد من ميزانيته. متغير عشان الاختبارات.
+  static void Function(int level, double spent, double budget) onBudget = showBudget;
+
+  static const _budgetId = 99998;
+
+  /// مسارات الشاشات: الضغط على التنبيه يفتحها (المنتجات ترسل رقمها بدل المسار).
+  static const expensesPayload = '/expenses', documentsPayload = '/documents';
+
+  static Future<void> showBudget(int level, double spent, double budget) async {
+    if (!_ready) return;
+    try {
+      await _plugin.show(
+        id: _budgetId,
+        title: budgetTitle(level),
+        body: tr('صرفت ${fmt(spent)} من ${fmt(budget)} ر.س.', 'You’ve spent ${fmt(spent)} of ${fmt(budget)} SAR.'),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails('budget', tr('الميزانية', 'Budget'), channelDescription: tr('تنبيه لما تقرب من ميزانية الشهر أو تتعداها', 'Alerts when you get close to or go over your monthly budget'), importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+          iOS: const DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentSound: true),
+        ),
+        payload: expensesPayload,
+      );
+    } catch (e) {
+      debugPrint('Reminders.budget failed: ${e.runtimeType}');
+    }
   }
 
   /// رقم ثابت لإشعار التجربة (بعيد عن أرقام التنبيهات الحقيقية).
@@ -110,6 +147,9 @@ class Reminders {
     return (tr('ضمان ${p.name} ينتهي بعد ${daysWord(p.daysLeft)}', '${p.name}: warranty ends in ${daysWord(p.daysLeft)}'), tr('إذا فيه أي مشكلة اطلب الصيانة من ${p.store} قبل ${fmtDate(p.ends)}.', 'If anything’s wrong, request a repair from ${p.store} before ${fmtDate(p.ends)}.'), p.id);
   }
 
+  /// private: على شاشة القفل ما يبان اسم المنتج والمتجر (يبان بعد فتح الجوال).
+  static AndroidNotificationDetails get _channel => AndroidNotificationDetails('warranty', tr('تذكير الضمان', 'Warranty reminders'), channelDescription: tr('تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', 'Alerts before a warranty or return period ends'), importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private);
+
   /// يرسل إشعار تجربة بعد [delay] — عشان تشوف شكله برا التطبيق (اقفل الجوال أو اطلع للرئيسية).
   static Future<bool> sendTest(List<Product> products, {Duration delay = const Duration(seconds: 10)}) async {
     if (!supported || !_ready) return false;
@@ -120,7 +160,7 @@ class Reminders {
         id: testId,
         scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
         notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails('warranty', tr('تذكير الضمان', 'Warranty reminders'), channelDescription: tr('تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', 'Alerts before a warranty or return period ends'), importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+          android: _channel,
           iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentSound: true),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -138,7 +178,7 @@ class Reminders {
   /// عند الخروج أو حذف الحساب: كل التنبيهات المجدولة، واللي ظاهرة الحين في مركز الإشعارات (فيها أسماء منتجاته).
   static Future<void> wipe() async {
     _debounce?.cancel();
-    launchProductId = null;
+    launchPayload = null;
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
@@ -147,20 +187,19 @@ class Reminders {
     }
   }
 
-  static Future<void> _schedule(List<Product> products) async {
+  static Future<void> _schedule(List<(DateTime, String, String, String)> plan) async {
     if (!_ready) return;
     try {
       // نلغي التنبيهات القديمة (وإشعار التجربة يبقى لو كان ينتظر)
       for (final r in await _plugin.pendingNotificationRequests()) {
         if (r.id != testId) await _plugin.cancel(id: r.id);
       }
-      // private: على شاشة القفل ما يبان اسم المنتج والمتجر (يبان بعد فتح الجوال)
       final details = NotificationDetails(
-        android: AndroidNotificationDetails('warranty', tr('تذكير الضمان', 'Warranty reminders'), channelDescription: tr('تنبيه قبل انتهاء الضمان ومهلة الاسترجاع', 'Alerts before a warranty or return period ends'), importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+        android: _channel,
         iOS: DarwinNotificationDetails(),
       );
       var id = 0;
-      for (final (at, title, body, productId) in plan(products)) {
+      for (final (at, title, body, payload) in plan) {
         try {
           await _plugin.zonedSchedule(
             id: id++,
@@ -169,7 +208,7 @@ class Reminders {
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             title: title,
             body: body,
-            payload: productId,
+            payload: payload,
           );
         } catch (e) {
           debugPrint('Reminders.schedule one failed: ${e.runtimeType}'); // واحد فشل: الباقي ينجدول

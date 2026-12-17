@@ -54,13 +54,20 @@ flutter run
 
 ## الشاشات (مطابقة لتصميم Figma)
 
-| الشاشة | الملف |
+| الشاشة | الملف (في `lib/screens/`) |
 |:---|:---|
-| البداية + التعريف (3 صفحات) | `lib/screens/splash_onboarding.dart` |
-| تسجيل الدخول + رمز التحقق | `lib/screens/auth_screens.dart` |
-| الرئيسية، فواتيري، الإحصائيات، حسابي + شريط التنقل وقائمة الإضافة | `lib/screens/main_shell.dart` |
-| مسح QR، بيانات الفاتورة، تم الحفظ، طلب الضمان، متابعة الطلب، الإشعارات | `lib/screens/flow_screens.dart` |
-| تفاصيل المنتج والضمان | `lib/screens/product_screens.dart` |
+| البداية + التعريف (3 صفحات) | `splash_onboarding.dart` |
+| تسجيل الدخول والخصوصية | `auth_screens.dart` |
+| شريط التنقل | `main_shell.dart` |
+| الرئيسية، فواتيري، الإحصائيات، حسابي | `home_tab.dart`، `invoices_tab.dart`، `stats_tab.dart`، `profile_tab.dart` |
+| قائمة الإضافة | `add_invoice.dart` |
+| مسح QR، بيانات الفاتورة، تم الحفظ | `scan_screen.dart`، `invoice_form_screen.dart`، `success_screen.dart` |
+| طلب الضمان ومتابعته | `claim_screens.dart` |
+| الإشعارات | `notifications_screen.dart` |
+| تفاصيل المنتج، وعرضه للبيع | `product_screens.dart`، `resale_screen.dart` |
+| المصاريف والميزانية، الاشتراكات، ملخص الشهر | `expenses_screen.dart`، `subscriptions_screen.dart`، `month_summary_screen.dart` |
+| مواعيد الوثائق | `documents_screen.dart` |
+| تجهيز رسائل البنك، والاستيراد من الإيميل | `sms_setup_screen.dart`، `email_import_screen.dart` |
 
 ## هيكل الكود
 
@@ -72,6 +79,9 @@ lib/
 ├── data/store.dart        ← مخزن البيانات والحفظ والإحصائيات والإشعارات
 ├── data/device.dart       ← الكاميرا والمعرض وواتساب والبريد والنسخ
 ├── data/demo_data.dart    ← البيانات التجريبية + قراءة رمز QR الضريبي (ZATCA TLV)
+├── data/cloud.dart        ← الحساب والمزامنة مع Firebase
+├── data/bank_sms.dart     ← قراءة رسائل البنك وتصنيفها، وفوقها subscriptions و month_summary و warranty_hint
+├── data/reminders.dart    ← تنبيهات الضمان والاسترجاع والوثائق والميزانية
 ├── widgets/ui.dart        ← المكونات المشتركة: الأزرار، البطاقات، الشارات، الرسوم البيانية
 └── screens/               ← الشاشات
 ```
@@ -104,6 +114,8 @@ lib/
 - [x] إشعارات داخل التطبيق: الضمانات القريبة، مهلة الاسترجاع، الفواتير الجديدة، طلبات الصيانة
 - [x] طلب صيانة يُرسل للمتجر عبر واتساب أو البريد (`url_launcher`) ومتابعة حالته
 - [x] تنبيهات النظام قبل انتهاء الضمان (30 و7 أيام ويوم) وآخر يوم للاسترجاع (`flutter_local_notifications`) — تشتغل حتى لو التطبيق مقفل
+- [x] المصاريف من رسائل البنك: ميزانية شهرية بتنبيه، وكشف الاشتراكات، وبطاقة ملخص الشهر للمشاركة، وسؤال «تبي تحفظ ضمانها؟» على الأجهزة
+- [x] مواعيد الوثائق (استمارة، تأمين، رخصة، إقامة، جواز): تنبيه قبل 30 و7 أيام ويوم — نوعها وتاريخها بس
 - [x] قفل التطبيق بالبصمة أو قفل الجوال (`local_auth`)
 - [x] الوضع الليلي (حسب الجوال / فاتح / داكن)
 - [x] نسخة احتياطية في ملف واحد مع الصور، واسترجاعها (`share_plus`, `file_picker`)

@@ -34,4 +34,12 @@ void main() {
       expect(rules, contains("'$c'"), reason: c);
     }
   });
+
+  test('حقول الوثيقة = المسموح في validDocument، والأنواع نفسها', () {
+    final d = OfficialDoc(id: 'd1', kind: OfficialDoc.kinds.first, expires: DateTime(2027));
+    expect({...Cloud.toCloud(d.toJson()).keys, 'updatedAt'}, allowed(rules, 'validDocument'));
+    for (final k in OfficialDoc.kinds) {
+      expect(rules, contains("'$k'"), reason: k);
+    }
+  });
 }

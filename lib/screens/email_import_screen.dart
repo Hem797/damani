@@ -7,8 +7,7 @@ import '../data/rate_limit.dart';
 import '../data/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
-import 'flow_screens.dart';
-import 'main_shell.dart' show EmptyState;
+import 'invoice_form_screen.dart';
 
 /// الميزة 5: استيراد فواتير المتاجر من الإيميل. ولا فاتورة تنحفظ بدون ما المستخدم يراجعها ويضغط «حفظ».
 class EmailImportScreen extends StatefulWidget {
@@ -35,13 +34,18 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
     if (found.isEmpty) Device.toast(context, tr('ما لقينا فواتير جديدة', 'No new invoices found'), icon: Icons.search_off_rounded);
   }
 
-  Future<void> _searchGmail() async {
+  bool _underLimit() {
     try {
       Limits.emailImport.hit();
+      return true;
     } on RateLimited catch (e) {
       Device.toast(context, e.message, icon: Icons.timer_outlined);
-      return;
+      return false;
     }
+  }
+
+  Future<void> _searchGmail() async {
+    if (!_underLimit()) return;
     setState(() => _busy = true);
     try {
       final emails = await (widget.source ?? GmailSource()).fetch();
@@ -59,20 +63,9 @@ class _EmailImportScreenState extends State<EmailImportScreen> {
   }
 
   Future<void> _paste() async {
-    final r = await showModalBottomSheet<(String, String)>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => const PasteEmailSheet(),
-    );
+    final r = await showSheet<(String, String)>(context, (_) => const PasteEmailSheet(), tall: true);
     if (r == null || !mounted) return;
-    try {
-      Limits.emailImport.hit();
-    } on RateLimited catch (e) {
-      Device.toast(context, e.message, icon: Icons.timer_outlined);
-      return;
-    }
+    if (!_underLimit()) return;
     final (domain, text) = r;
     _show([EmailMessage(id: 'paste-${DateTime.now().microsecondsSinceEpoch}', from: 'orders@$domain', subject: '', body: text, date: DateTime.now())]);
   }

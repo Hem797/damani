@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
 import 'auto_sms.dart';
 import 'image_backup.dart';
 import 'lang.dart';
@@ -18,7 +19,6 @@ class AppInfo {
   AppInfo._();
   static const supportEmail = ''; // اكتب إيميل الدعم هنا قبل النشر
   static const supportUrl = 'https://github.com/Hem797/damani/issues';
-  static const privacyUrl = 'https://github.com/Hem797/damani/blob/main/PRIVACY.md';
 }
 
 /// أدوات الجهاز: الصور، فتح واتساب والبريد، والنسخ.
@@ -118,33 +118,22 @@ class Device {
 
   /// قائمة اختيار: الكاميرا أو المعرض.
   static Future<String?> pickImageWithSheet(BuildContext context, {String? title}) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(3)))),
-            const SizedBox(height: 12),
-            Text(title ?? tr('إضافة صورة', 'Add photo'), style: AppText.h3),
-            const SizedBox(height: 8),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.photo_camera_outlined, color: AppColors.primary600),
-              title: Text(tr('التقاط بالكاميرا', 'Take a photo'), style: AppText.bodyMedium),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.photo_library_outlined, color: AppColors.primary600),
-              title: Text(tr('اختيار من المعرض', 'Choose from photos'), style: AppText.bodyMedium),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
-            ),
-          ]),
+    final source = await showSheet<ImageSource>(
+      context,
+      (ctx) => OptionsSheet(title: title ?? tr('إضافة صورة', 'Add photo'), options: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.photo_camera_outlined, color: AppColors.primary600),
+          title: Text(tr('التقاط بالكاميرا', 'Take a photo'), style: AppText.bodyMedium),
+          onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
         ),
-      ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.photo_library_outlined, color: AppColors.primary600),
+          title: Text(tr('اختيار من المعرض', 'Choose from photos'), style: AppText.bodyMedium),
+          onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+        ),
+      ]),
     );
     if (source == null) return null;
     return pickImage(source);

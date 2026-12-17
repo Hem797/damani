@@ -11,11 +11,13 @@ import 'demo_data.dart';
 import 'device.dart';
 import 'models.dart';
 import 'reminders.dart';
+import 'subscriptions.dart';
 import 'text_clean.dart';
+import 'warranty_hint.dart';
 
+export 'bank_sms.dart' show Expense, ExpenseCategory;
 export 'demo_data.dart';
 export 'models.dart';
-export 'bank_sms.dart' show Expense, ExpenseCategory;
 
 /// سطر في تقرير المصاريف: الاسم، المجموع، عدد الفواتير، ونسبته من الإجمالي (0..1).
 typedef SpendRow = ({String name, double total, int count, double share});
@@ -69,6 +71,10 @@ class AppStore extends ChangeNotifier {
   List<Expense> get expenses => [..._expenses]..sort((a, b) => b.date.compareTo(a.date));
   List<Expense> _expenses = [];
 
+  /// مواعيد الوثائق — الأقرب انتهاءً أول.
+  List<OfficialDoc> get docs => [..._docs]..sort((a, b) => a.expires.compareTo(b.expires));
+  List<OfficialDoc> _docs = [];
+
   // ─────────────────────────────── الحفظ والتحميل ───────────────────────────────
 
   Future<void> load() async {
@@ -92,7 +98,11 @@ class AppStore extends ChangeNotifier {
     }
     _claims = _records('claims', Claim.fromJson);
     _expenses = _records('expenses', Expense.fromJson);
+    _docs = _records('documents', OfficialDoc.fromJson);
     _read = (p.getStringList('read') ?? const []).toSet();
+    _hintsDone = (p.getStringList(_hintsKey) ?? const []).toSet();
+    _notSubs = (p.getStringList(_notSubsKey) ?? const []).toSet();
+    budget = p.getDouble(_budgetKey);
     _touched = (p.getStringList(_touchedKey) ?? const []).toSet();
     userName = p.getString('userName') ?? '';
     email = p.getString('email') ?? '';
@@ -145,7 +155,7 @@ class AppStore extends ChangeNotifier {
   Set<String> _touched = {};
 
   /// أرقام العناصر اللي عدّلها أو حذفها المستخدم وما تأكدنا إنها وصلت لحسابه:
-  /// 'p:رقم' فاتورة، 'c:رقم' طلب، 'e:رقم' مصروف، 'n' الاسم. محفوظة على الجوال: لو عدّل بدون نت وسكّر التطبيق،
+  /// 'p:رقم' فاتورة، 'c:رقم' طلب، 'e:رقم' مصروف، 'n' الاسم، 'd:رقم' وثيقة، 'b' الميزانية. محفوظة على الجوال: لو عدّل بدون نت وسكّر التطبيق،
   /// تعديله هو اللي يمشي لما يرجع النت (قبل، النسخة القديمة من السحابة كانت تغلبه، والمحذوف يرجع).
   Set<String> get touched => Set.unmodifiable(_touched);
 
@@ -172,6 +182,7 @@ class AppStore extends ChangeNotifier {
   void _saveProducts() => _prefs?.setString('products', jsonEncode([for (final x in _products) x.toJson()]));
   void _saveClaims() => _prefs?.setString('claims', jsonEncode([for (final x in _claims) x.toJson()]));
   void _saveExpenses() => _prefs?.setString('expenses', jsonEncode([for (final x in _expenses) x.toJson()]));
+  void _saveDocs() => _prefs?.setString('documents', jsonEncode([for (final x in _docs) x.toJson()]));
   void _saveUser() {
     final p = _prefs;
     if (p == null) return;
@@ -288,6 +299,15 @@ class AppStore extends ChangeNotifier {
     clearAll();
     _read = {};
     _prefs?.setStringList('read', const []);
+    _hintsDone = {};
+    await _prefs?.remove(_hintsKey);
+    _notSubs = {};
+    await _prefs?.remove(_notSubsKey);
+    _docs = [];
+    _saveDocs();
+    budget = null;
+    await _prefs?.remove(_budgetKey);
+    await _prefs?.remove(_budgetSeenKey);
     // رسائل بنك وصلت ولا انقرت للحين (فيها نص الرسالة): ما تروح للحساب الجاي
     // والتسجيل التلقائي ينطفي: موافقة صاحب الحساب هذا ما تمشي على اللي بعده
     autoSms = false;
@@ -361,8 +381,6 @@ class AppStore extends ChangeNotifier {
   String get displayName => userName.isEmpty ? tr('مستخدم ضماني', 'Damani user') : userName == 'ضيف' ? tr('ضيف', 'Guest') : userName;
   String get initial => displayName.characters.first;
 
-
-
   // ─────────────────────────────── الفواتير ───────────────────────────────
 
   Product? byId(String id) {
@@ -410,7 +428,7 @@ class AppStore extends ChangeNotifier {
   void resetDemo() {
     if (ownerUid != null) return;
     final images = attachmentPaths();
-    _setDemo(_expenses.isEmpty); // مصاريفه الحقيقية تبقى، وترتفع لو سجّل بعدين
+    _setDemo(_expenses.isEmpty && _docs.isEmpty); // مصاريفه ووثائقه الحقيقية تبقى، وترتفع لو سجّل بعدين
     _products = DemoData.seed();
     _claims = [];
     _read = {};
@@ -421,8 +439,25 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// باقي فواتير تجريبية بين فواتيره؟
+  bool get hasSamples => _products.any((p) => DemoData.isDemoId(p.id));
+
+  /// «ابدأ بفواتيري»: يمسح الفواتير التجريبية وطلباتها بس. اللي أضافه المستخدم ما ينلمس.
+  void removeSamples() {
+    final images = attachmentPaths();
+    final claims = [for (final c in _claims) if (DemoData.isDemoId(c.productId)) c];
+    _touch([for (final c in claims) 'c:${c.id}']); // الفواتير التجريبية نفسها ما ترتفع أصلًا
+    _setDemo(false);
+    _products.removeWhere((p) => DemoData.isDemoId(p.id));
+    _claims.removeWhere(claims.contains);
+    _saveProducts();
+    _saveClaims();
+    _dropImages(images);
+    notifyListeners();
+  }
+
   /// أرقام كل اللي على الجوال (لـ [touched]).
-  Iterable<String> get allKeys => [for (final p in _products) 'p:${p.id}', for (final c in _claims) 'c:${c.id}', for (final e in _expenses) 'e:${e.id}'];
+  Iterable<String> get allKeys => [for (final p in _products) 'p:${p.id}', for (final c in _claims) 'c:${c.id}', for (final e in _expenses) 'e:${e.id}', for (final d in _docs) 'd:${d.id}'];
 
   void clearAll() {
     final images = attachmentPaths();
@@ -439,11 +474,13 @@ class AppStore extends ChangeNotifier {
   }
 
   /// يستبدل كل البيانات (من السحابة).
-  void replaceAll(Iterable<Map<String, dynamic>> products, Iterable<Map<String, dynamic>> claims, [Iterable<Map<String, dynamic>>? expenses]) {
+  void replaceAll(Iterable<Map<String, dynamic>> products, Iterable<Map<String, dynamic>> claims, [Iterable<Map<String, dynamic>>? expenses, Iterable<Map<String, dynamic>>? documents]) {
     _products = [for (final j in products) Product.fromJson(j)];
     _claims = [for (final j in claims) Claim.fromJson(j)];
     if (expenses != null) _expenses = [for (final j in expenses) Expense.fromJson(j)];
+    if (documents != null) _docs = [for (final j in documents) OfficialDoc.fromJson(j)];
     _setDemo(false);
+    _saveDocs();
     _saveProducts();
     _saveClaims();
     _saveExpenses();
@@ -452,10 +489,11 @@ class AppStore extends ChangeNotifier {
 
   /// بيانات النسخة الاحتياطية (بدون الصور).
   Map<String, dynamic> backupData() => {
-        'user': {'name': userName},
+        'user': {'name': userName, if (budget != null) 'budget': budget},
         'products': [for (final x in _products) x.toJson()],
         'claims': [for (final x in _claims) x.toJson()],
         'expenses': [for (final x in _expenses) x.toJson()],
+        'documents': [for (final x in _docs) x.toJson()],
       };
 
   /// مسارات كل الصور المرفقة (فواتير، بطاقات ضمان، صور الأعطال).
@@ -475,14 +513,19 @@ class AppStore extends ChangeNotifier {
         Claim.fromJson({...(e as Map).cast<String, dynamic>(), 'images': [for (final i in (e['images'] as List? ?? const [])) if (fix(i) case final path?) path]}),
     ];
     final expenses = [for (final e in (j['expenses'] as List? ?? const [])) Expense.fromJson((e as Map).cast<String, dynamic>())];
+    // نسخة قديمة بدون وثائق: وثائقه الحالية تبقى
+    final documents = j['documents'] == null ? _docs : [for (final d in j['documents'] as List) OfficialDoc.fromJson((d as Map).cast<String, dynamic>())];
     // كل القوائم انبنت بدون خطأ: الحين بس نبدّل بيانات المستخدم (قبل، ملف خربان كان يبدّل نصها ويوقف)
     final images = attachmentPaths();
     _touch(allKeys);
     _products = products;
     _claims = claims;
     _expenses = expenses;
+    _docs = documents;
     _touch(allKeys);
+    _saveDocs();
     _setDemo(false);
+    if ((j['user'] as Map?)?['budget'] case final num b) setBudget(b.toDouble());
     final name = (j['user'] as Map?)?['name'];
     final clean = name is String ? cleanShort(name, max: TextLimits.name) : '';
     if (clean.isNotEmpty && (userName.isEmpty || userName == 'ضيف')) {
@@ -517,7 +560,6 @@ class AppStore extends ChangeNotifier {
   Iterable<Product> inMonth(int y, int m) => _products.where((p) => p.purchased.year == y && p.purchased.month == m);
   double totalYear(int y) => inYear(y).fold(0.0, (s, p) => s + p.price);
   double totalMonth(int y, int m) => inMonth(y, m).fold(0.0, (s, p) => s + p.price);
-  double vatYear(int y) => inYear(y).fold(0.0, (s, p) => s + p.vatAmount);
   List<double> monthly(int y) => [for (var m = 1; m <= 12; m++) totalMonth(y, m)];
 
   /// الفئات مرتبة من الأكبر، وكل ما بعد الثالثة يُجمع في «أخرى».
@@ -568,15 +610,6 @@ class AppStore extends ChangeNotifier {
   double monthlyAverage(int y) {
     final months = y == today.year ? today.month : 12;
     return totalYear(y) / months;
-  }
-
-  List<(String, double)> topStores(Iterable<Product> items, {int n = 3}) {
-    final m = <String, double>{};
-    for (final p in items) {
-      m[p.store] = (m[p.store] ?? 0) + p.price;
-    }
-    final sorted = m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    return [for (final e in sorted.take(n)) (e.key, e.value)];
   }
 
   // ─────────────────────────────── طلبات الضمان ───────────────────────────────
@@ -642,6 +675,7 @@ class AppStore extends ChangeNotifier {
     _touch(['e:${e.id}']);
     _expenses.add(e);
     _saveExpenses();
+    _alertBudget();
     notifyListeners();
   }
 
@@ -651,6 +685,7 @@ class AppStore extends ChangeNotifier {
     _touch(['e:${e.id}']);
     _expenses[i] = e;
     _saveExpenses();
+    _alertBudget();
     notifyListeners();
   }
 
@@ -659,6 +694,77 @@ class AppStore extends ChangeNotifier {
     _expenses.removeWhere((x) => x.id == id);
     _saveExpenses();
     notifyListeners();
+  }
+
+  // ─── الاشتراكات ───
+
+  /// محلات قال المستخدم إنها مو اشتراك. على الجوال بس.
+  static const _notSubsKey = 'notSubscriptions';
+  Set<String> _notSubs = {};
+
+  List<Subscription> get subscriptions => Subscriptions.detect(_expenses, hidden: _notSubs);
+
+  void hideSubscription(String key) {
+    _notSubs = {..._notSubs, key};
+    _prefs?.setStringList(_notSubsKey, _notSubs.toList());
+    notifyListeners();
+  }
+
+  // ─── مواعيد الوثائق ───
+
+  /// يضيف وثيقة، أو يعدّلها لو رقمها موجود.
+  void saveDoc(OfficialDoc d) {
+    _setDemo(false);
+    _touch(['d:${d.id}']);
+    _docs = [for (final x in _docs) if (x.id != d.id) x, d];
+    _saveDocs();
+    notifyListeners();
+  }
+
+  void removeDoc(String id) {
+    _touch(['d:$id']);
+    _docs = [for (final x in _docs) if (x.id != id) x];
+    _saveDocs();
+    notifyListeners();
+  }
+
+  // ─── الميزانية الشهرية ───
+
+  static const _budgetKey = 'budget', _budgetSeenKey = 'budgetSeen';
+
+  /// ميزانية الشهر للمصاريف اليومية (null = ما حددها). تنحفظ في حسابه.
+  double? budget;
+
+  static bool validBudget(Object? v) => v is num && v.isFinite && v > 0 && v <= Expense.maxAmount;
+
+  void setBudget(double? v, {bool fromCloud = false}) {
+    if (v != null && !validBudget(v)) return;
+    if (v == budget) return;
+    budget = v;
+    if (!fromCloud) _touch(const ['b']);
+    v == null ? _prefs?.remove(_budgetKey) : _prefs?.setDouble(_budgetKey, v);
+    // يشوف وضعه قدامه الحين: ننبهه على الحد الجاي بس
+    _prefs?.setString(_budgetSeenKey, '$_monthId:$budgetLevel');
+    notifyListeners();
+  }
+
+  static String get _monthId => '${today.year}-${today.month}';
+  double get monthSpent => expensesIn(today.year, today.month).fold(0.0, (s, e) => s + e.amount);
+
+  /// كم صرف من الميزانية (1.0 = كلها)، أو null بدون ميزانية.
+  double? get budgetUsed => budget == null ? null : monthSpent / budget!;
+
+  /// الحد اللي وصله هذا الشهر: 0 أو 80 أو 100.
+  int get budgetLevel => switch (budgetUsed) { null => 0, >= 1 => 100, >= 0.8 => 80, _ => 0 };
+
+  /// وصل حد جديد هذا الشهر؟ تنبيه واحد لكل حد.
+  void _alertBudget() {
+    final level = budgetLevel;
+    if (level == 0) return;
+    final seen = (_prefs?.getString(_budgetSeenKey) ?? '').split(':');
+    if (seen.first == _monthId && (int.tryParse(seen.last) ?? 0) >= level) return;
+    _prefs?.setString(_budgetSeenKey, '$_monthId:$level');
+    Reminders.onBudget(level, monthSpent, budget!);
   }
 
   /// يسجّل رسالة بنك كمصروف (بعد ما تنقرا وتتصنف). يرجّع المصروف، أو سبب التجاهل.
@@ -671,6 +777,30 @@ class AppStore extends ChangeNotifier {
     final e = Expense(id: newId(), amount: r.amount, merchant: r.merchant, category: ExpenseCategorizer.categorize(r.merchant, history: _expenses), date: r.date);
     addExpense(e);
     return (e, null);
+  }
+
+  /// مصاريف سألناه عن ضمانها وخلص (حفظه أو قال لا). على الجوال بس.
+  static const _hintsKey = 'hintsDone';
+  Set<String> _hintsDone = {};
+
+  /// أحدث شراء من محل أجهزة أو أثاث ما انحفظ ضمانه للحين، أو null.
+  Expense? get warrantyHint {
+    final now = DateTime.now();
+    for (final e in expenses) {
+      if (now.difference(e.date) > WarrantyHint.maxAge) break; // مرتبة من الأحدث
+      if (_hintsDone.contains(e.id) || !WarrantyHint.worth(e)) continue;
+      // صوّر الفاتورة أو مسحها بنفسه
+      if (_products.any((p) => (p.price - e.amount).abs() < 0.01 && p.purchased.difference(e.date).inDays.abs() <= 2)) continue;
+      return e;
+    }
+    return null;
+  }
+
+  void dismissHint(String expenseId) {
+    final here = {for (final e in _expenses) e.id};
+    _hintsDone = {for (final id in _hintsDone) if (here.contains(id)) id, expenseId};
+    _prefs?.setStringList(_hintsKey, _hintsDone.toList());
+    notifyListeners();
   }
 
   /// التسجيل التلقائي على أندرويد: المستخدم وافق وشغّله؟ (BankSmsReceiver.kt يقرا نفس القيمة)
@@ -735,6 +865,19 @@ class AppStore extends ChangeNotifier {
         productId: p.id,
       ));
     }
+    for (final d in docs) {
+      if (d.status == WarrantyStatus.active) break; // مرتبة من الأقرب
+      final gone = d.daysLeft < 0, kind = label(d.kind);
+      out.add(AppNotice(
+        id: 'doc-${d.id}-${fmtDateShort(d.expires)}-${gone ? 0 : d.daysLeft <= 7 ? 7 : 30}',
+        kind: NoticeKind.document,
+        icon: d.icon,
+        tone: gone ? Tone.danger : Tone.warning,
+        title: gone ? tr('$kind: انتهى موعدها', '$kind has expired') : Reminders.docTitle(d, d.daysLeft),
+        body: gone ? tr('التاريخ كان ${fmtDate(d.expires)}. جددتها؟ حدّث موعدها.', 'It expired on ${fmtDate(d.expires)}. Renewed it? Update the date.') : tr('جددها قبل ${fmtDate(d.expires)}.', 'Renew it before ${fmtDate(d.expires)}.'),
+        time: t.add(const Duration(hours: 9)),
+      ));
+    }
     for (final p in _products) {
       final r = p.returnDaysLeft;
       if (r == null) continue;
@@ -773,6 +916,19 @@ class AppStore extends ChangeNotifier {
         body: tr('رقم الطلب ${c.number} · ${p?.store ?? ''}', 'Request no. ${c.number} · ${p?.store ?? ''}'),
         time: c.createdAt,
         claimId: c.id,
+      ));
+    }
+    if (budgetLevel case final level when level > 0) {
+      final month = monthNames[t.month - 1], left = budget! - monthSpent;
+      out.add(AppNotice(
+        id: 'bud-$_monthId-$level',
+        kind: NoticeKind.budget,
+        icon: Icons.account_balance_wallet_rounded,
+        tone: level == 100 ? Tone.danger : Tone.warning,
+        title: Reminders.budgetTitle(level),
+        body: tr('صرفت ${fmt(monthSpent)} من ${fmt(budget!)} ر.س في $month', 'You’ve spent ${fmt(monthSpent)} of ${fmt(budget!)} SAR in $month') +
+            (left > 0 ? tr('، وباقي ${fmt(left)}.', ', with ${fmt(left)} left.') : tr('، زيادة ${fmt(-left)}.', ', ${fmt(-left)} over.')),
+        time: expensesIn(t.year, t.month).map((e) => e.date).reduce((a, b) => a.isAfter(b) ? a : b),
       ));
     }
     final last = DateTime(t.year, t.month - 1);

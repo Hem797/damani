@@ -10,7 +10,7 @@ import 'package:damani/data/store.dart';
 import 'package:damani/main.dart';
 import 'package:damani/screens/auth_screens.dart';
 import 'package:damani/screens/expenses_screen.dart';
-import 'package:damani/screens/main_shell.dart';
+import 'package:damani/screens/profile_tab.dart';
 import 'package:damani/theme/app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';

@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../data/bank_sms.dart';
 import '../data/device.dart';
 import '../data/premium.dart';
+import '../data/reminders.dart';
 import '../data/store.dart';
+import '../data/subscriptions.dart';
 import '../data/text_clean.dart';
 import '../main.dart' show Routes;
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
-import 'main_shell.dart' show EmptyState;
 import 'sms_setup_screen.dart';
 
 /// سبب تجاهل رسالة البنك بكلام واضح.
@@ -21,12 +22,48 @@ String smsSkipText(SmsSkip s) => switch (s) {
       SmsSkip.duplicate => tr('هذي العملية مسجلة من قبل', 'This transaction is already logged'),
     };
 
+/// فاتورة معبّاة من مصروف: المحل والمبلغ والتاريخ، والباقي يكمله المستخدم.
+InvoiceDraft draftFrom(Expense e) => InvoiceDraft(store: e.merchant == Expense.unknownMerchant ? null : e.merchant, total: e.amount, date: e.date, expenseId: e.id);
+
+String _boughtFrom(Expense e) => tr('شريت من ${e.merchantName} بـ${fmt(e.amount)} ر.س', 'You spent ${fmt(e.amount)} SAR at ${e.merchantName}');
+
+/// انسجل شراء من محل أجهزة: نسأله عن ضمانه على طول.
+void _offerWarranty(BuildContext context, Expense e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('${_boughtFrom(e)}. ${tr('تبي تحفظ ضمانها؟', 'Save the warranty?')}'),
+      action: SnackBarAction(label: tr('احفظ ضمانها', 'Save warranty'), onPressed: () => Navigator.of(context).pushNamed(Routes.invoiceForm, arguments: draftFrom(e))),
+    ));
+
+/// «تبي تحفظ ضمانها؟» في الرئيسية والمصاريف، لين يحفظها أو يقول لا.
+class WarrantyHintCard extends StatelessWidget {
+  const WarrantyHintCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final e = store.warrantyHint;
+    if (e == null) return const SizedBox.shrink();
+    return CalloutCard(
+      icon: Icons.verified_user_outlined,
+      tone: Tone.primary,
+      title: tr('تبي تحفظ ضمانها؟', 'Save the warranty?'),
+      sub: '${_boughtFrom(e)}. ${tr('صوّر الفاتورة الحين قبل ما تضيع.', 'Snap the invoice now before it gets lost.')}',
+      action: tr('احفظ ضمانها', 'Save warranty'),
+      onAction: () => Navigator.of(context).pushNamed(Routes.invoiceForm, arguments: draftFrom(e)),
+      dismiss: tr('لا شكرًا', 'No thanks'),
+      onDismiss: () => store.dismissHint(e.id),
+    );
+  }
+}
+
 /// يقرا رسائل البنك اللي وصلت وهو مقفل (من «الاختصارات» أو المشاركة)، ويعلّم المستخدم.
 Future<void> checkBankInbox(BuildContext context) async {
   // بدون دخول (شاشة الدخول مفتوحة): الرسايل تنتظر في الجوال، وما تنفتح شاشة المصاريف من الإشعار
   if (!Premium.canUse(Feature.bankSms) || !store.loggedIn) return;
+  final before = store.warrantyHint?.id;
   final (added, _) = await store.processBankInbox();
   if (added == 0 || !context.mounted) return;
+  if (store.warrantyHint case final e? when e.id != before) return _offerWarranty(context, e);
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(added == 1 ? tr('انسجل مصروف جديد من رسالة البنك', 'Logged a new expense from your bank message') : tr('انسجل $added مصاريف من رسائل البنك', 'Logged $added expenses from your bank messages')),
     action: SnackBarAction(label: tr('عرض', 'View'), onPressed: () => Navigator.of(context).pushNamed(Routes.expenses)),
@@ -51,13 +88,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   Future<void> _paste() async {
-    final text = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => const PasteSmsSheet(),
-    );
+    final text = await showSheet<String>(context, (_) => const PasteSmsSheet(), tall: true);
     if (text == null || !mounted) return;
     final (e, skip) = store.addFromSms(text);
     if (e == null) {
@@ -65,16 +96,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       return;
     }
     setState(() => _month = DateTime(e.date.year, e.date.month));
+    if (store.warrantyHint?.id == e.id) return _offerWarranty(context, e);
     Device.toast(context, tr('انسجل ${fmt(e.amount, 2)} ر.س — ${e.category}', 'Logged ${fmt(e.amount, 2)} SAR — ${label(e.category)}'), icon: Icons.check_circle_outline_rounded);
   }
 
-  Future<void> _edit([Expense? e]) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: AppColors.surface,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        builder: (_) => ExpenseSheet(expense: e),
-      );
+  Future<void> _edit([Expense? e]) => showSheet<void>(context, (_) => ExpenseSheet(expense: e), tall: true);
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +123,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             }
             final cats = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
             final isCurrent = _month.year == today.year && _month.month == today.month;
+            final subs = Premium.canUse(Feature.subscriptions) ? store.subscriptions : const <Subscription>[];
             return Column(children: [
               TopBar(
                 title: tr('المصاريف', 'Expenses'),
@@ -107,6 +134,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
                   children: [
+                    const WarrantyHintCard(),
                     Row(children: [
                       IconButton(tooltip: tr('الشهر السابق', 'Previous month'), onPressed: () => setState(() => _month = prev), icon: const Icon(Icons.chevron_left_rounded)),
                       Expanded(child: Text('${monthNames[_month.month - 1]} ${_month.year}', textAlign: TextAlign.center, style: AppText.title)),
@@ -125,6 +153,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                             total >= prevTotal ? tr('${((total - prevTotal) / prevTotal * 100).round()}% أكثر من ${monthNames[prev.month - 1]}', '${((total - prevTotal) / prevTotal * 100).round()}% more than ${monthNames[prev.month - 1]}') : tr('${((prevTotal - total) / prevTotal * 100).round()}% أقل من ${monthNames[prev.month - 1]}', '${((prevTotal - total) / prevTotal * 100).round()}% less than ${monthNames[prev.month - 1]}'),
                             style: AppText.caption.copyWith(color: total >= prevTotal ? AppColors.warningText : AppColors.successText),
                           ),
+                        if (isCurrent) _budget(),
                         if (cats.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           for (final c in cats)
@@ -146,10 +175,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       ]),
                     ),
                     const SizedBox(height: 12),
+                    if (isCurrent && subs.isNotEmpty) ...[
+                      _link(Icons.autorenew_rounded, tr('تدفع ${fmt(Subscriptions.total(subs))} ر.س بالشهر', 'You pay ${fmt(Subscriptions.total(subs))} SAR a month'), tr('على ${Subscriptions.countWord(subs.length)}', 'on ${Subscriptions.countWord(subs.length)}'), Routes.subscriptions),
+                      const SizedBox(height: 12),
+                    ],
+                    if (items.isNotEmpty && Premium.canUse(Feature.monthSummary)) ...[
+                      _link(Icons.ios_share_rounded, tr('ملخص ${monthNames[_month.month - 1]}', '${monthNames[_month.month - 1]} in review'), tr('بطاقة تشاركها، وتقدر تخفي المبالغ', 'A card to share, with amounts hidden if you like'), Routes.monthSummary),
+                      const SizedBox(height: 12),
+                    ],
                     Row(children: [
                       Expanded(child: AppButton(tr('الصق رسالة البنك', 'Paste bank message'), icon: Icons.content_paste_rounded, onPressed: _paste)),
                       const SizedBox(width: 8),
-                      AppButton(tr('يدوي', 'Manual'), expand: false, kind: ButtonKind.outline, icon: Icons.add_rounded, onPressed: () => _edit()),
+                      AppButton(tr('يدوي', 'Manual'), expand: false, kind: ButtonKind.outline, icon: Icons.add_rounded, onPressed: _edit),
                     ]),
                     const SizedBox(height: 12),
                     if (store.expenses.isEmpty)
@@ -183,6 +220,65 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
+  Widget _link(IconData icon, String title, String sub, String route) => AppCard(
+        padding: const EdgeInsets.all(14),
+        onTap: () => Navigator.of(context).pushNamed(route, arguments: _month),
+        child: Row(children: [
+          ProductTile(icon: icon, tone: Tone.indigo, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: AppText.title),
+              Text(sub, style: AppText.caption),
+            ]),
+          ),
+          Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+        ]),
+      );
+
+  Future<void> _editBudget() => showSheet<void>(context, (_) => const BudgetSheet(), tall: true);
+
+  /// كم باقي من ميزانية الشهر، أو زر تحديدها.
+  Widget _budget() {
+    final used = store.budgetUsed;
+    if (used == null) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: _editBudget,
+          style: TextButton.styleFrom(minimumSize: const Size(48, 44), padding: EdgeInsets.zero),
+          icon: const Icon(Icons.savings_outlined, size: 20),
+          label: Text(tr('حدد ميزانية الشهر', 'Set a monthly budget')),
+        ),
+      );
+    }
+    final left = store.budget! - store.monthSpent;
+    final (bar, text) = switch (store.budgetLevel) {
+      100 => (AppColors.danger500, AppColors.dangerText),
+      80 => (AppColors.warning500, AppColors.warningText),
+      _ => (AppColors.success500, AppColors.textSecondary),
+    };
+    return InkWell(
+      onTap: _editBudget,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ProgressLine(value: used.clamp(0, 1), color: bar, height: 8),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+              child: Text(
+                left >= 0 ? tr('باقي ${fmt(left)} من ميزانية ${fmt(store.budget!)} ر.س', '${fmt(left)} left of your ${fmt(store.budget!)} SAR budget') : tr('تعدّيت ميزانية ${fmt(store.budget!)} ر.س بـ${fmt(-left)}', '${fmt(-left)} over your ${fmt(store.budget!)} SAR budget'),
+                style: AppText.captionMedium.copyWith(color: text),
+              ),
+            ),
+            Icon(Icons.edit_outlined, size: 18, color: AppColors.textTertiary, semanticLabel: tr('تعديل', 'Edit')),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   Widget _tile(Expense e) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: AppCard(
@@ -206,6 +302,81 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             Money(e.amount, size: 14, decimals: e.amount == e.amount.roundToDouble() ? 0 : 2),
           ]),
         ),
+      );
+}
+
+/// تحديد ميزانية الشهر أو تعديلها أو شيلها.
+class BudgetSheet extends StatefulWidget {
+  const BudgetSheet({super.key});
+  @override
+  State<BudgetSheet> createState() => _BudgetSheetState();
+}
+
+class _BudgetSheetState extends State<BudgetSheet> {
+  late final _amount = TextEditingController(text: store.budget == null ? '' : plainAmount(store.budget!));
+  bool _tried = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final v = parseAmount(_amount.text);
+    if (v == null) return setState(() => _tried = true);
+    store.setBudget(v);
+    Reminders.requestPermission(); // بدونه ما يوصله تنبيه 80%
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('ميزانية الشهر', 'Monthly budget'), style: AppText.h3),
+            Text(tr('كم تبي تصرف بالشهر على مصاريفك اليومية؟ ننبهك لما توصل 80% ولما تخلص.', 'How much do you want to spend a month on daily expenses? We’ll alert you at 80% and when it runs out.'), style: AppText.caption),
+            const SizedBox(height: 12),
+            AmountField(_amount, label: tr('المبلغ', 'Amount'), error: _tried && parseAmount(_amount.text) == null, autofocus: true),
+            const SizedBox(height: 12),
+            AppButton(tr('حفظ', 'Save'), icon: Icons.check_rounded, onPressed: _save),
+            if (store.budget != null) ...[
+              const SizedBox(height: 8),
+              AppButton(tr('شيل الميزانية', 'Remove budget'), kind: ButtonKind.ghost, height: 46, onPressed: () {
+                store.setBudget(null);
+                Navigator.of(context).pop();
+              }),
+            ],
+          ]),
+        ),
+      );
+}
+
+/// مبلغ مكتوب بأي أرقام (عربي أو إنجليزي)، أو null لو غلط.
+double? parseAmount(String text) {
+  final v = double.tryParse(toLatinDigits(text).replaceAll(',', '').trim());
+  return v == null || v <= 0 || v > Expense.maxAmount ? null : v;
+}
+
+/// المبلغ بدون فواصل، لخانة الكتابة.
+String plainAmount(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
+
+class AmountField extends StatelessWidget {
+  const AmountField(this.controller, {super.key, required this.label, required this.error, this.autofocus = false});
+  final TextEditingController controller;
+  final String label;
+  final bool error, autofocus;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        autofocus: autofocus,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: const [DecimalDigitsFormatter()],
+        maxLength: 10,
+        decoration: InputDecoration(labelText: label, suffixText: tr('ر.س', 'SAR'), counterText: '', errorText: error ? tr('اكتب مبلغ صحيح', 'Enter a valid amount') : null),
+        style: AppText.bodyMedium,
       );
 }
 
@@ -259,12 +430,10 @@ class ExpenseSheet extends StatefulWidget {
 }
 
 class _ExpenseSheetState extends State<ExpenseSheet> {
-  late final _amount = TextEditingController(text: widget.expense == null ? '' : fmtPlain(widget.expense!.amount));
+  late final _amount = TextEditingController(text: widget.expense == null ? '' : plainAmount(widget.expense!.amount));
   late final _merchant = TextEditingController(text: widget.expense?.merchantName ?? '');
   late String _category = widget.expense?.category ?? 'أخرى';
   bool _tried = false;
-
-  static String fmtPlain(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
   @override
   void dispose() {
@@ -273,10 +442,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
     super.dispose();
   }
 
-  double? get _value {
-    final v = double.tryParse(toLatinDigits(_amount.text).replaceAll(',', '').trim());
-    return v == null || v <= 0 || v > Expense.maxAmount ? null : v;
-  }
+  double? get _value => parseAmount(_amount.text);
 
   void _save() {
     setState(() => _tried = true);
@@ -312,14 +478,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
               style: AppText.bodyMedium,
             ),
             const SizedBox(height: 8),
-            TextField(
-              controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: const [DecimalDigitsFormatter()],
-              maxLength: 10,
-              decoration: InputDecoration(labelText: tr('المبلغ', 'Amount'), suffixText: tr('ر.س', 'SAR'), counterText: '', errorText: _tried && _value == null ? tr('اكتب مبلغ صحيح', 'Enter a valid amount') : null),
-              style: AppText.bodyMedium,
-            ),
+            AmountField(_amount, label: tr('المبلغ', 'Amount'), error: _tried && _value == null),
             const SizedBox(height: 12),
             Text(tr('التصنيف', 'Category'), style: AppText.title),
             if (e != null) Text(tr('نتذكره لـ «${e.merchantName}» المرة الجاية', 'We’ll remember it for “${e.merchantName}” next time'), style: AppText.caption),
@@ -336,7 +495,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                   child: AppButton(tr('حوّلها لفاتورة ضمان', 'Turn into a warranty invoice'), kind: ButtonKind.outline, icon: Icons.verified_outlined, height: 46, onPressed: () {
                     final nav = Navigator.of(context);
                     nav.pop();
-                    nav.pushNamed(Routes.invoiceForm, arguments: InvoiceDraft(store: e.merchant == Expense.unknownMerchant ? null : e.merchant, total: e.amount, date: e.date));
+                    nav.pushNamed(Routes.invoiceForm, arguments: draftFrom(e));
                   }),
                 ),
                 const SizedBox(width: 8),

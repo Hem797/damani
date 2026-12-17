@@ -217,10 +217,19 @@ class Backup {
       if (!str(e['merchant']) || !str(e['category'], nullable: true) || !str(e['source'], nullable: true)) return tr('نص مصروف', 'expense text');
       if (!date(e['date'])) return tr('تاريخ مصروف', 'expense date');
     }
+    final documents = j['documents'] ?? const [];
+    if (documents is! List || documents.length > 1000) return tr('الوثائق', 'documents');
+    final docIds = <String>{};
+    for (final d in documents) {
+      if (d is! Map || !OfficialDoc.kinds.contains(d['kind']) || !date(d['expires'])) return tr('وثيقة', 'document');
+      final id = d['id'];
+      if (id is! String || !_productId.hasMatch(id) || !docIds.add(id)) return tr('رقم وثيقة', 'document ID');
+    }
     final files = j['files'];
     if (files != null && (files is! Map || files.length > maxFiles || files.entries.any((e) => e.key is! String || (e.key as String).length > 200 || e.value is! String))) return tr('الصور', 'photos');
     final user = j['user'];
     if (user != null && (user is! Map || !str(user['name'], nullable: true, max: 500))) return tr('الاسم', 'name');
+    if (user is Map && user['budget'] != null && !AppStore.validBudget(user['budget'])) return tr('الميزانية', 'budget');
     return null;
   }
 

@@ -1,22 +1,27 @@
 // سهولة الوصول (شروط أبل وGoogle): كل زر له اسم يقراه قارئ الشاشة، ومكان ضغطه 44 على الأقل، ونصه واضح على خلفيته.
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:damani/data/store.dart';
 import 'package:damani/main.dart';
+import 'package:damani/screens/documents_screen.dart';
+import 'package:damani/screens/expenses_screen.dart';
 import 'package:damani/screens/sms_setup_screen.dart';
+import 'package:damani/theme/app_theme.dart';
 import 'package:damani/widgets/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/sample_data.dart';
 import 'test_fonts.dart';
 
 const _routes = [
   Routes.onboarding, Routes.login, Routes.home, Routes.invoices, Routes.stats, Routes.profile, Routes.invoiceForm, Routes.success, Routes.details,
-  Routes.claim, Routes.tracking, Routes.notifications, Routes.privacy, Routes.resale, Routes.expenses, Routes.emailImport,
+  Routes.claim, Routes.tracking, Routes.notifications, Routes.privacy, Routes.resale, Routes.expenses, Routes.emailImport, Routes.documents, Routes.subscriptions, Routes.monthSummary,
 ];
 
 String _hex(Color c) => c.toARGB32().toRadixString(16).substring(2);
@@ -25,7 +30,6 @@ String _hex(Color c) => c.toARGB32().toRadixString(16).substring(2);
 /// ما نستخدم textContrastGuideline لأنه يخمّن لون النص من البكسلات، ورسم الخط يختلف بين ماك ولينكس فتختلف النتيجة.
 Future<Set<String>> _contrast(WidgetTester tester, String screen) async {
   final view = tester.binding.renderViews.first;
-  // ignore: invalid_use_of_protected_member
   final layer = view.debugLayer! as OffsetLayer;
   final size = view.size;
   late final ByteData data;
@@ -101,6 +105,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       SharedPreferences.setMockInitialValues({});
       await store.load();
+      fillExpensesAndDocs();
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(const DamaniApp());
       await tester.pump(const Duration(seconds: 3));
@@ -134,6 +139,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
       await check('sms');
+      for (final sheet in [const BudgetSheet(), const DocumentSheet()]) {
+        unawaited(showModalBottomSheet<void>(context: navigatorKey.currentContext!, isScrollControlled: true, backgroundColor: AppColors.surface, builder: (_) => sheet));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1200));
+        await check('${sheet.runtimeType}');
+        navigatorKey.currentState!.pop();
+        await tester.pump(const Duration(milliseconds: 800));
+      }
       semantics.dispose();
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 3));

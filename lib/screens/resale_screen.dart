@@ -1,19 +1,11 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
-import '../data/device.dart';
 import '../data/premium.dart';
+import '../data/share_card.dart';
 import '../data/store.dart';
 import '../data/text_clean.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
-import 'main_shell.dart' show EmptyState;
 
 /// الميزة 4: «اعرضه للبيع» — صورة نظيفة للمنتج تنشرها في حراج أو واتساب.
 ///
@@ -48,22 +40,6 @@ class ResaleInfo {
       ].join('\n');
 }
 
-class ResaleScreenCapture {
-  ResaleScreenCapture._();
-
-  /// يحوّل البطاقة لصورة PNG (بدقة ×3 عشان تطلع واضحة في الإعلان).
-  static Future<Uint8List> capture(GlobalKey key) async {
-    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: 3);
-    try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      return data!.buffer.asUint8List();
-    } finally {
-      image.dispose();
-    }
-  }
-}
-
 class ResaleScreen extends StatefulWidget {
   const ResaleScreen({super.key, required this.productId});
   final String productId;
@@ -92,28 +68,8 @@ class _ResaleScreenState extends State<ResaleScreen> {
 
   Future<void> _share(ResaleInfo info) async {
     setState(() => _busy = true);
-    try {
-      final bytes = await ResaleScreenCapture.capture(_cardKey);
-      if (!mounted) return;
-      final box = context.findRenderObject() as RenderBox?;
-      final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-      XFile file;
-      if (kIsWeb) {
-        file = XFile.fromData(bytes, mimeType: 'image/png', name: 'damani-sale.png');
-      } else {
-        final tmp = await getTemporaryDirectory();
-        final f = File('${tmp.path}/damani-sale-${DateTime.now().millisecondsSinceEpoch}.png');
-        await f.writeAsBytes(bytes, flush: true);
-        file = XFile(f.path, mimeType: 'image/png');
-      }
-      await SharePlus.instance.share(ShareParams(files: [file], text: info.text, sharePositionOrigin: origin));
-    } catch (e) {
-      debugPrint('Resale.share failed: ${e.runtimeType}');
-      if (mounted) Device.toast(context, tr('ما قدرنا نجهز الصورة، جرّب مرة ثانية', 'We couldn’t create the image. Please try again.'), icon: Icons.error_outline_rounded);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-      await Device.cleanTemp();
-    }
+    await ShareCard.share(context, _cardKey, name: 'damani-sale', text: info.text);
+    if (mounted) setState(() => _busy = false);
   }
 
   @override

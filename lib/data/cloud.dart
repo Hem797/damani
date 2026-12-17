@@ -50,9 +50,9 @@ class Cloud extends ChangeNotifier {
   static const retryDelays = [Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30), Duration(minutes: 1), Duration(minutes: 2), Duration(minutes: 5)];
 
   /// آخر نسخة أكّدها السيرفر (المفتاح ← المحتوى) عشان نرفع اللي تغيّر بس.
-  /// المفتاح نفس [AppStore.touched]: 'p:رقم' فاتورة، 'c:رقم' طلب، 'e:رقم' مصروف، و'n' الاسم.
+  /// المفتاح نفس [AppStore.touched]: 'p:رقم' فاتورة، 'c:رقم' طلب، 'e:رقم' مصروف، 'd:رقم' وثيقة، و'n' الاسم، و'b' الميزانية.
   Map<String, String> _sent = {};
-  static const _cols = {'p': 'products', 'c': 'claims', 'e': 'expenses'};
+  static const _cols = {'p': 'products', 'c': 'claims', 'e': 'expenses', 'd': 'documents'};
 
   /// نزّلنا نسخة الحساب في هذي الجلسة؟ قبلها ما نرفع ولا نحذف شي: ما نعرف وش تغيّر في السحابة.
   bool _pulledOnce = false;
@@ -128,7 +128,7 @@ class Cloud extends ChangeNotifier {
     final u = user;
     if (u == null) return false;
     if (!u.emailVerified) {
-      await retryNetwork(() => u.reload());
+      await retryNetwork(u.reload);
       if (user?.emailVerified ?? false) await user?.getIdToken(true);
     }
     notifyListeners();
@@ -141,7 +141,7 @@ class Cloud extends ChangeNotifier {
     final u = user;
     if (u == null || u.emailVerified) return;
     Limits.verifyEmail.hit();
-    await retryNetwork(() => u.sendEmailVerification());
+    await retryNetwork(u.sendEmailVerification);
   }
 
   Future<void> init() async {
@@ -437,19 +437,24 @@ class Cloud extends ChangeNotifier {
         return out;
       }
 
-      final remoteP = docs(1, _productOk), remoteC = docs(2, _claimOk), remoteE = docs(3, _expenseOk);
-      final remoteName = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data()?['name'];
+      final remoteP = docs(1, _productOk), remoteC = docs(2, _claimOk), remoteE = docs(3, _expenseOk), remoteD = docs(4, _docOk);
+      final profile = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data();
+      final remoteName = profile?['name'];
+      final remoteBudget = AppStore.validBudget(profile?['budget']) ? (profile!['budget'] as num).toDouble() : null;
       final touched = store.touched;
       _applying = true;
       try {
         if (remoteName is String && remoteName.isNotEmpty && !touched.contains('n')) store.setName(remoteName, fromCloud: true);
+        // ما هي في السحابة: انشالت من جوال ثاني، إلا لو هذي أول مزامنة (حددها قبل ما يسجّل) فترتفع
+        if (!touched.contains('b') && (remoteBudget != null || store.synced)) store.setBudget(remoteBudget, fromCloud: true);
         if (store.isDemo) {
           // البيانات التجريبية ما ترتفع للسحابة: إذا الحساب فيه بيانات نعرضها بدالها
-          if (remoteP.isNotEmpty || remoteC.isNotEmpty || remoteE.isNotEmpty) {
+          if (remoteP.isNotEmpty || remoteC.isNotEmpty || remoteE.isNotEmpty || remoteD.isNotEmpty) {
             _rememberRemoteImages(remoteP, remoteC, const {}, const {});
-            store.replaceAll(remoteP.values, remoteC.values, remoteE.values);
+            store.replaceAll(remoteP.values, remoteC.values, remoteE.values, remoteD.values);
           }
           _sent = _now();
+          if (remoteBudget == null) _sent.remove('b'); // ترتفع مع أول فاتورة له
         } else {
           // دمج: اللي في السحابة يغلب، واللي على الجوال بس يرتفع. إلا اللي عدّله المستخدم هنا وما وصل للسحابة
           // (نسخته تبقى)، واللي حذفه هنا وما وصل حذفه (ما يرجع).
@@ -467,15 +472,17 @@ class Cloud extends ChangeNotifier {
               };
           final localP = here('products'), localC = here('claims');
           _sent = {
-            for (final (k, docs) in [('p', remoteP), ('c', remoteC), ('e', remoteE)])
+            for (final (k, docs) in [('p', remoteP), ('c', remoteC), ('e', remoteE), ('d', remoteD)])
               for (final e in docs.entries) '$k:${e.key}': _enc(e.value),
             if (remoteName is String) 'n': remoteName,
+            if (remoteBudget != null) 'b': '$remoteBudget',
           };
           _rememberRemoteImages(remoteP, remoteC, localP, localC);
           store.replaceAll(
             merge('p', remoteP, localP, const ['invoiceImage', 'warrantyImage']).values,
             merge('c', remoteC, localC, const ['images']).values,
             merge('e', remoteE, here('expenses'), const []).values,
+            merge('d', remoteD, here('documents'), const []).values,
           );
         }
       } finally {
@@ -574,6 +581,7 @@ class Cloud extends ChangeNotifier {
       for (final c in _cols.entries)
         for (final e in _snapshot(data[c.value] as List).entries) '${c.key}:${e.key}': e.value,
       'n': store.userName,
+      if (store.budget != null) 'b': '${store.budget}',
     };
   }
 
@@ -986,6 +994,7 @@ class Cloud extends ChangeNotifier {
     // updatedAt من ساعة السيرفر: القواعد تستخدمه كحد للكتابة على نفس المستند (ضد الإغراق)
     final at = {'updatedAt': FieldValue.serverTimestamp()};
     if (key == 'n') return batch.set(_me, {'name': value, ...at}, SetOptions(merge: true));
+    if (key == 'b') return batch.set(_me, {'budget': value == null ? FieldValue.delete() : double.parse(value), ...at}, SetOptions(merge: true));
     final doc = _me.collection(_cols[key[0]]!).doc(key.substring(2));
     value == null ? batch.delete(doc) : batch.set(doc, {...jsonDecode(value) as Map<String, dynamic>, ...at});
   }
@@ -1029,6 +1038,7 @@ class Cloud extends ChangeNotifier {
 
   static bool _productOk(Map<String, dynamic> d) => _ok(() => Product.fromJson(d).id.isNotEmpty);
   static bool _claimOk(Map<String, dynamic> d) => _ok(() => Claim.fromJson(d).id.isNotEmpty);
+  static bool _docOk(Map<String, dynamic> d) => _ok(() => OfficialDoc.fromJson(d).id.isNotEmpty);
   static bool _expenseOk(Map<String, dynamic> d) => _ok(() {
         final e = Expense.fromJson(d);
         return e.amount > 0 && e.amount <= Expense.maxAmount;

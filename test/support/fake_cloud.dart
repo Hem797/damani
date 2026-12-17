@@ -22,7 +22,6 @@ class TestDb extends FakeFirebaseFirestore {
   Future<void>? gate;
 
   @override
-  // ignore: type_annotate_public_apis
   Future<void> maybeThrowSecurityException(path, method) async {
     if (gate != null && method.name == 'read') await gate;
     if (offline) throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
