@@ -118,7 +118,7 @@ class StatusBadge extends StatelessWidget {
     final (text, fg, bg, icon) = switch (status) {
       WarrantyStatus.active => (tr('ساري', 'Active'), AppColors.success500, AppColors.success50, Icons.check_circle_rounded),
       WarrantyStatus.expiring => (tr('ينتهي قريبًا', 'Expiring soon'), AppColors.warning500, AppColors.warning50, Icons.schedule_rounded),
-      WarrantyStatus.expired => (tr('منتهي', 'Expired'), AppColors.danger500, AppColors.danger50, Icons.cancel_rounded),
+      WarrantyStatus.expired => (tr('منتهي', 'Expired'), AppColors.dangerText, AppColors.danger50, Icons.cancel_rounded),
     };
     return Container(
       height: 24,
@@ -192,8 +192,10 @@ class AppButton extends StatelessWidget {
 }
 
 class CircleIconButton extends StatelessWidget {
-  CircleIconButton(this.icon, {super.key, this.onTap, this.size = 44, this.iconSize = 22, Color? bg, Color? color, this.bordered = true, this.badge}) : bg = bg ?? AppColors.surface, color = color ?? AppColors.textPrimary;
+  /// [label]: وش يسوي الزر، لقارئ الشاشة وللضغطة الطويلة. null بس لو اللي فوقه مسمّيه (قائمة منسدلة مثلًا).
+  CircleIconButton(this.icon, {super.key, required this.label, this.onTap, this.size = 44, this.iconSize = 22, Color? bg, Color? color, this.bordered = true, this.badge}) : bg = bg ?? AppColors.surface, color = color ?? AppColors.textPrimary;
   final IconData icon;
+  final String? label;
   final VoidCallback? onTap;
   final double size, iconSize;
   final Color bg, color;
@@ -201,24 +203,25 @@ class CircleIconButton extends StatelessWidget {
   final int? badge;
   @override
   Widget build(BuildContext context) {
-    final btn = Material(
+    final circle = Material(
       color: bg,
       shape: CircleBorder(side: bordered ? BorderSide(color: AppColors.border) : BorderSide.none),
       child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox.square(dimension: size, child: Icon(icon, size: iconSize, color: color))),
     );
+    final btn = label == null ? circle : Tooltip(message: label, child: Semantics(button: true, child: circle));
     if (badge == null) return btn;
     return Stack(clipBehavior: Clip.none, children: [
       btn,
       PositionedDirectional(
         end: 2,
         top: 2,
-        child: Container(
+        child: ExcludeSemantics(child: Container(
           width: 18,
           height: 18,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: AppColors.danger500, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+          decoration: BoxDecoration(color: AppColors.dangerFill, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
           child: Text(badge! > 9 ? '9+' : '$badge', style: AppText.label.copyWith(fontSize: 9, height: 1, color: Colors.white)),
-        ),
+        )),
       ),
     ]);
   }
@@ -233,17 +236,22 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) => Row(children: [
         Expanded(child: Text(title, style: AppText.h3)),
         if (action != null)
-          InkWell(
+          Semantics(
+            container: true,
+            button: true,
+            child: InkWell(
             onTap: onAction,
             borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Container(
+              height: minTap,
+              constraints: const BoxConstraints(minWidth: minTap),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(children: [
                 Text(action!, style: AppText.captionMedium.copyWith(color: AppColors.primary600)),
                 Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary600),
               ]),
             ),
-          ),
+          )),
       ]);
 }
 
@@ -261,7 +269,7 @@ class TopBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(children: [
-            if (showBack) CircleIconButton(Icons.arrow_back_rounded, onTap: onBack ?? () => Navigator.of(context).maybePop()),
+            if (showBack) CircleIconButton(Icons.arrow_back_rounded, label: tr('رجوع', 'Back'), onTap: onBack ?? () => Navigator.of(context).maybePop()),
             if (showBack) const SizedBox(width: 10),
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -306,19 +314,38 @@ class Money extends StatelessWidget {
       );
 }
 
+/// أصغر مكان ينضغط بسهولة (إرشادات أبل 44، والشكل ممكن يكون أصغر منه).
+const double minTap = 44;
+
 class AppToggle extends StatelessWidget {
-  const AppToggle({super.key, required this.value, required this.onChanged});
+  const AppToggle({super.key, required this.value, required this.onChanged, required this.label});
   final bool value;
+  final String label;
   final ValueChanged<bool> onChanged;
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: () => onChanged(!value),
-        child: AnimatedContainer(
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        toggled: value,
+        label: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onChanged(!value),
+          child: SizedBox(width: 50, height: minTap, child: Center(child: ToggleShape(value))),
+        ),
+      );
+}
+
+/// شكل الزر لحاله (لو السطر كله هو اللي ينضغط).
+class ToggleShape extends StatelessWidget {
+  const ToggleShape(this.value, {super.key});
+  final bool value;
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           width: 46,
           height: 28,
           padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: value ? AppColors.primary600 : AppColors.muted, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: value ? AppColors.primaryFill : AppColors.muted, borderRadius: BorderRadius.circular(14)),
           child: AnimatedAlign(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
@@ -329,8 +356,7 @@ class AppToggle extends StatelessWidget {
               decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x38000000), blurRadius: 3, offset: Offset(0, 1))]),
             ),
           ),
-        ),
-      );
+        );
 }
 
 class SelectChip extends StatelessWidget {
@@ -347,14 +373,25 @@ class SelectChip extends StatelessWidget {
     final fg = selected ? Colors.white : AppColors.textSecondary;
     // لو المكان ضيّق نصغّر الكلمة كاملة بدل ما تنقص
     Widget whole(Widget row) => expand ? Center(child: FittedBox(fit: BoxFit.scaleDown, child: row)) : row;
-    return Material(
-      color: selected ? AppColors.primary600 : AppColors.surface,
-      shape: StadiumBorder(side: selected ? BorderSide.none : BorderSide(color: AppColors.border)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
+    // مكان الضغط 44 حتى لو شكل الزر أصغر، فالمسافة بين السطور في Wrap تكون صفر (runSpacing: 0)
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: minTap, minWidth: minTap),
+          child: Center(
+            widthFactor: expand ? null : 1,
+            heightFactor: 1,
+            child: Container(
           height: height,
+          decoration: ShapeDecoration(
+            color: selected ? AppColors.primaryFill : AppColors.surface,
+            shape: StadiumBorder(side: selected ? BorderSide.none : BorderSide(color: AppColors.border)),
+          ),
           padding: EdgeInsets.symmetric(horizontal: expand ? 8 : 12),
           child: whole(Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[Icon(icon, size: 17, color: selected ? Colors.white : AppColors.primary600), const SizedBox(width: 5)],
@@ -370,6 +407,8 @@ class SelectChip extends StatelessWidget {
               ),
             ],
           ])),
+            ),
+          ),
         ),
       ),
     );

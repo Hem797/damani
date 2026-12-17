@@ -114,7 +114,7 @@ class BankSms {
   static final _foreignAny = RegExp(_foreign, caseSensitive: false);
 
   static final _merchantLabel = RegExp(
-    r'(?:^|[\s\n])(?:لدى|عند|التاجر|اسم\s*التاجر|المتجر|اسم\s*المتجر|الجهة|merchant|at|من\s*[:：]|from\s*[:：]|لـ|إلى\s*[:：]|to\s*[:：])\s*[:：]?\s*([^\n]{2,80})',
+    r'(?:^|[\s\n])(?:(?<=^|\n)من(?=\s+(?!حساب|بطاق|رصيد|ال(?:حساب|بطاق|رصيد)))|لدى|عند|التاجر|اسم\s*التاجر|المتجر|اسم\s*المتجر|الجهة|merchant|at|من\s*[:：]|from\s*[:：]|لـ|إلى\s*[:：]|to\s*[:：])\s*[:：]?\s*([^\n]{2,80})',
     caseSensitive: false,
   );
   // \b ما يشتغل مع الحروف العربية، فنستخدم (?=\s|:|$)
@@ -273,23 +273,43 @@ class ExpenseCategorizer {
   }
 }
 
-/// رسائل البنك اللي وصلت من «الاختصارات» (iPhone) أو المشاركة (Android) وتنتظر التطبيق يفتح.
+/// رسائل البنك اللي وصلت من «الاختصارات» (iPhone) أو من BankSmsReceiver.kt والمشاركة (Android) وتنتظر التطبيق يفتح.
 /// تنحفظ مؤقتًا على الجوال بس، وتنمسح أول ما تنقرا.
 class BankInbox {
   BankInbox._();
 
-  /// نفس المفتاح في ios/Runner/BankMessageIntent.swift و MainActivity.kt (مع بادئة flutter.).
+  /// نفس المفتاح في ios/Runner/BankMessageIntent.swift و BankInbox.kt (مع بادئة flutter.).
   static const key = 'damani.pendingSms';
+
+  /// التسجيل التلقائي شغّال؟ (أندرويد — نفس المفتاح في BankInbox.kt)
+  static const autoKey = 'damani.autoSms';
   static const maxPending = 50;
 
-  static List<String> decode(String? raw) {
+  /// كل رسالة مع وقت وصولها. النسخ القديمة كانت تحفظ النص لحاله، فنقبل الشكلين.
+  static List<(String, DateTime?)> decode(String? raw) => _entries(raw).map(_entry).nonNulls.toList();
+
+  /// اللي باقي بعد ما ننقرا أول [done] رسالة (رسائل وصلت وإحنا نقرا)، أو null لو خلصت.
+  static String? rest(String? raw, int done) {
+    final left = [for (final e in _entries(raw)) if (_entry(e) != null) e].skip(done).toList();
+    return left.isEmpty ? null : jsonEncode(left);
+  }
+
+  static List<dynamic> _entries(String? raw) {
     if (raw == null || raw.isEmpty) return const [];
     try {
       final j = jsonDecode(raw);
-      if (j is! List) return const [];
-      return [for (final s in j.take(maxPending)) if (s is String && s.isNotEmpty) s.length > BankSms.maxLength ? s.substring(0, BankSms.maxLength) : s];
+      return j is List ? j.take(maxPending).toList() : const [];
     } catch (_) {
       return const [];
     }
+  }
+
+  static (String, DateTime?)? _entry(dynamic e) {
+    final text = e is Map ? e['t'] : e;
+    if (text is! String || text.isEmpty) return null;
+    final at = e is Map ? e['at'] : null;
+    DateTime? time;
+    if (at is int && at > 0 && at <= DateTime.now().millisecondsSinceEpoch) time = DateTime.fromMillisecondsSinceEpoch(at);
+    return (text.length > BankSms.maxLength ? text.substring(0, BankSms.maxLength) : text, time);
   }
 }

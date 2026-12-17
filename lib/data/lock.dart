@@ -133,7 +133,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       if (hidden)
         Positioned.fill(
           child: BlockSemantics(
-            child: Material(
+            child: StatusBar.onDark(child: Material(
               color: AppColors.surface,
               child: Container(
                 decoration:
@@ -179,7 +179,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          ),
+          )),
         ),
     ]);
   }

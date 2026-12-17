@@ -60,6 +60,14 @@ android {
     }
 }
 
+// التسجيل التلقائي لرسائل البنك يحتاج إذن RECEIVE_SMS (src/autosms/AndroidManifest.xml).
+// لو Google Play رفض الإذن: ابنِ بـ DAMANI_NO_SMS=1، فينشال الإذن كامل ويرجع التطبيق لطريقة المشاركة بدون أي تعديل ثاني.
+if (System.getenv("DAMANI_NO_SMS") != "1") {
+    androidComponents {
+        onVariants { it.sources.manifests.addStaticManifestFile("src/autosms/AndroidManifest.xml") }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

@@ -119,6 +119,32 @@ void main() {
       expect('Amazon S3'.allMatches(read('PRIVACY.md')).length, S3Config.configured ? greaterThanOrEqualTo(2) : 0, reason: 'السياسة لازم تقول الصدق عن الصور (عربي وإنجليزي)');
     });
 
+    test('أندرويد: قارئ QR ما يرسل قياسات لـ Google (السياسة تقول: بدون تحليلات)', () {
+      expect(read('android/app/src/main/AndroidManifest.xml'), contains('datatransport.cct.CctBackendFactory" tools:node="remove"'));
+    });
+
+    test('شروط أبل 2.3.10: النص اللي يطلع للمستخدم ووصف المتجر ما يذكرون نظام جوال ثاني', () {
+      final other = RegExp(r"(?:tr\(|Text\()[^\n]*(?:أندرويد|اندرويد|\bAndroid\b(?!\())");
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+        for (final line in f.readAsLinesSync()) {
+          if (line.trimLeft().startsWith('//') || line.contains('AndroidNotificationDetails(')) continue;
+          expect(other.hasMatch(line), isFalse, reason: '${f.path}: $line');
+        }
+      }
+      for (final block in RegExp(r'```\n([\s\S]*?)```').allMatches(read('store/listing.md'))) {
+        expect(RegExp('أندرويد|اندرويد|android', caseSensitive: false).hasMatch(block.group(1)!), isFalse, reason: block.group(1)!);
+      }
+    });
+
+    test('الخصوصية تقول الصدق عن رسائل البنك في أندرويد (عربي وإنجليزي)', () {
+      final policy = read('PRIVACY.md');
+      expect(policy, contains('التسجيل التلقائي'));
+      expect(policy, contains('automatic logging'));
+      expect(policy, contains('# طلب حذف الحساب'));
+      expect(policy, contains('# Request account deletion'));
+      expect(read('lib/screens/auth_screens.dart'), contains('If you turn on automatic logging and agree, it reads new SMS messages only'));
+    });
+
     test('ما فيه أذونات ما نحتاجها (الموقع والتتبع والميكروفون وجهات الاتصال)', () {
       for (final key in ['NSLocationAlwaysAndWhenInUseUsageDescription', 'NSLocationWhenInUseUsageDescription', 'NSUserTrackingUsageDescription', 'NSMicrophoneUsageDescription', 'NSContactsUsageDescription']) {
         expect(plist, isNot(contains('<key>$key</key>')), reason: key);
@@ -128,7 +154,8 @@ void main() {
 
   group('صندوق رسائل البنك (Swift و Kotlin و Dart)', () {
     final swift = read('ios/Runner/BankMessageIntent.swift');
-    final kotlin = read('android/app/src/main/kotlin/sa/edu/qu/damani/MainActivity.kt');
+    const dir = 'android/app/src/main/kotlin/sa/edu/qu/damani';
+    final kotlin = ['BankInbox.kt', 'BankSmsReceiver.kt', 'MainActivity.kt'].map((f) => read('$dir/$f')).join('\n');
     final dart = read('lib/data/bank_sms.dart');
 
     test('نفس المفتاح ونفس الحدود في الثلاثة', () {
@@ -141,6 +168,60 @@ void main() {
       expect(swift, contains('maxLength = 1000'));
       expect(kotlin, contains('MAX_LENGTH = 1000'));
       expect(dart, contains('maxLength = 1000'));
+    });
+
+    // الأنماط الثلاثة مكتوبة كنص خام في كل لغة، فنقدر نقارنها حرف بحرف ونشغّلها هنا.
+    String pattern(String source, String name, String open, String close) {
+      final from = source.indexOf(open, source.indexOf(RegExp('(?:val|let|final) _?$name =')));
+      return source.substring(from + open.length, source.indexOf(close, from + open.length));
+    }
+
+    test('فلتر الشراء ورموز التحقق متطابق بالحرف في الثلاثة', () {
+      for (final name in ['ignore', 'purchase']) {
+        final d = pattern(dart, name, "r'", "'");
+        expect(d.length, greaterThan(50));
+        expect(pattern(swift, name, '#"', '"#'), d, reason: 'Swift $name');
+        expect(pattern(kotlin, name, '"""', '"""'), d, reason: 'Kotlin $name');
+      }
+    });
+
+    test('أندرويد: رسالة البنك تنقبل، والإعلان والناس ورمز التحقق ينتركون', () {
+      RegExp re(String name) => RegExp(pattern(kotlin, name, '"""', '"""'), caseSensitive: false, unicode: false);
+      bool accepts(String sender, String body) {
+        if (!RegExp(r'[A-Za-z\u0600-\u06FF]').hasMatch(sender) || sender.toUpperCase().endsWith('-AD')) return false;
+        if (re('ignore').hasMatch(body) || !re('purchase').hasMatch(body) || !RegExp(r'\d').hasMatch(body)) return false;
+        return re('bankSender').hasMatch(sender) || (re('card').hasMatch(body) && !re('promo').hasMatch(body));
+      }
+
+      const buy = 'شراء عبر نقاط البيع\nبطاقة: مدى ***1111\nمبلغ: SAR 45.50\nلدى: BINDAWOOD';
+      for (final bank in ['AlRajhiBank', 'SNB-AlAhli', 'RiyadBank', 'alinma', 'SAB', 'ANB', 'BankAlbilad', 'STC Pay', 'stcpay', 'urpay', 'D360', 'بنك البلاد']) {
+        expect(accepts(bank, 'تم الدفع بمبلغ 25.00 ريال لـ HUNGERSTATION'), isTrue, reason: bank);
+      }
+      expect(accepts('NEWWALLET', buy), isTrue, reason: 'بنك ما نعرف اسمه، بس الرسالة عملية بطاقة');
+      expect(accepts('+966500000000', buy), isFalse, reason: 'رقم جوال');
+      expect(accepts('STORE-AD', buy), isFalse, reason: 'إعلان');
+      expect(accepts('NOON', 'وفر 50 ريال عند شراء منتجين، كود SAVE50'), isFalse);
+      expect(accepts('JARIR', 'خصم 30% على شراء أي جهاز ببطاقة مدى'), isFalse);
+      expect(accepts('SMSA', 'شحنتك وصلت، الدفع 35 ريال عند الاستلام'), isFalse);
+      expect(accepts('AlRajhiBank', 'رمز التحقق: 123456 لعملية شراء بمبلغ 300 ريال'), isFalse);
+      expect(accepts('AlRajhiBank', 'حوالة واردة بمبلغ 500 ريال'), isFalse);
+      // والكود يستخدمها فعلًا بنفس الترتيب
+      expect(kotlin, contains('if (!BankSmsFilter.accepts('));
+      expect(kotlin, contains('return bankSender.containsMatchIn(sender) || (card.containsMatchIn(text) && !promo.containsMatchIn(text))'));
+    });
+
+    test('إذن الرسائل: استقبال بس، والنظام وحده يناديه، وما يشتغل إلا بعد موافقة المستخدم، ويقدر ينشال بمتغير واحد', () {
+      final sms = read('android/app/src/autosms/AndroidManifest.xml');
+      expect(RegExp(r'uses-permission android:name="([^"]+)"').allMatches(sms).map((m) => m.group(1)), ['android.permission.RECEIVE_SMS']);
+      expect(sms, matches(RegExp(r'<receiver[^>]*android:permission="android\.permission\.BROADCAST_SMS"', dotAll: true)));
+      expect('android:exported="true"'.allMatches(sms).length, 1);
+      final main = read('android/app/src/main/AndroidManifest.xml');
+      for (final p in ['READ_SMS', 'RECEIVE_SMS', 'SEND_SMS', 'READ_CALL_LOG']) {
+        expect(main, isNot(contains(p)), reason: p);
+      }
+      expect(read('android/app/build.gradle.kts'), contains('DAMANI_NO_SMS'));
+      expect(kotlin, contains('!BankInbox.autoOn(context)) return'));
+      expect(kotlin, isNot(contains('Log.')), reason: 'نص الرسالة ما يطلع في السجلات');
     });
 
     test('الإجراء ما يفتح التطبيق، ولا يكلّم النت', () {

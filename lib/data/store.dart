@@ -102,6 +102,7 @@ class AppStore extends ChangeNotifier {
     synced = p.getBool('synced') ?? false;
     onboarded = p.getBool('onboarded') ?? false;
     biometric = p.getBool('biometric') ?? false;
+    autoSms = p.getBool(BankInbox.autoKey) ?? false;
     themeMode = p.getString('themeMode') ?? 'system';
     if (p.getBool(_wipingKey) ?? false) {
       loggedIn = false;
@@ -260,6 +261,9 @@ class AppStore extends ChangeNotifier {
     _read = {};
     _prefs?.setStringList('read', const []);
     // رسائل بنك وصلت ولا انقرت للحين (فيها نص الرسالة): ما تروح للحساب الجاي
+    // والتسجيل التلقائي ينطفي: موافقة صاحب الحساب هذا ما تمشي على اللي بعده
+    autoSms = false;
+    await _prefs?.remove(BankInbox.autoKey);
     await _prefs?.remove(BankInbox.key);
     // نسخ السجلات الخربانة، وأسماء صور الحساب في السحابة
     for (final k in _prefs?.getKeys().toList() ?? const <String>[]) {
@@ -641,6 +645,15 @@ class AppStore extends ChangeNotifier {
     return (e, null);
   }
 
+  /// التسجيل التلقائي على أندرويد: المستخدم وافق وشغّله؟ (BankSmsReceiver.kt يقرا نفس القيمة)
+  bool autoSms = false;
+
+  Future<void> setAutoSms(bool on) async {
+    autoSms = on;
+    await _prefs?.setBool(BankInbox.autoKey, on);
+    notifyListeners();
+  }
+
   /// آخر استيراد من صندوق رسائل البنك (للشاشة): كم انسجل وكم تجاهلنا.
   (int, int)? lastInbox;
 
@@ -656,9 +669,9 @@ class AppStore extends ChangeNotifier {
       return (0, 0);
     }
     var added = 0, skipped = 0;
-    for (final m in msgs) {
+    for (final (text, at) in msgs) {
       try {
-        final (e, _) = addFromSms(m);
+        final (e, _) = addFromSms(text, received: at);
         e == null ? skipped++ : added++;
       } catch (_) {
         skipped++; // رسالة غريبة ما توقف الباقي ولا ترجع كل مرة ينفتح التطبيق
@@ -666,9 +679,9 @@ class AppStore extends ChangeNotifier {
     }
     // لو وصلت رسالة جديدة وإحنا نقرا، نخليها للمرة الجاية
     await p.reload();
-    final now = BankInbox.decode(p.getString(BankInbox.key));
-    if (now.length > msgs.length) {
-      await p.setString(BankInbox.key, jsonEncode(now.sublist(msgs.length)));
+    final rest = BankInbox.rest(p.getString(BankInbox.key), msgs.length);
+    if (rest != null) {
+      await p.setString(BankInbox.key, rest);
     } else {
       await p.remove(BankInbox.key);
     }

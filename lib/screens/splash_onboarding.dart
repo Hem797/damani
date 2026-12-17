@@ -41,7 +41,7 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) => Scaffold(
         body: GestureDetector(
           onTap: _next,
-          child: Container(
+          child: StatusBar.onDark(child: Container(
             decoration: const BoxDecoration(gradient: AppColors.brandGradient),
             child: Stack(children: [
               Positioned(left: -120, top: -90, child: _circle(340, Colors.white.withValues(alpha: 0.06))),
@@ -76,7 +76,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 ]),
               ),
             ]),
-          ),
+          )),
         ),
       );
 
@@ -230,7 +230,8 @@ class _IlloFrame extends StatelessWidget {
   const _IlloFrame({required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => ExcludeSemantics( // رسمة زينة: الشرح في العنوان والنص تحتها
+      child: Directionality(
         textDirection: TextDirection.ltr,
         child: SizedBox(
           width: 360,
@@ -245,7 +246,7 @@ class _IlloFrame extends StatelessWidget {
             ...children,
           ]),
         ),
-      );
+      ));
 }
 
 Widget _floatCard({required double left, required double top, required double width, required Widget child}) => Positioned(

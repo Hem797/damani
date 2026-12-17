@@ -204,7 +204,7 @@ class _PasteEmailSheetState extends State<PasteEmailSheet> {
               const SizedBox(height: 12),
               Text(tr('من أي متجر؟', 'Which store is it from?'), style: AppText.title),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(spacing: 8, children: [
                 for (final (d, n) in _choices) SelectChip(n, selected: _domain == d, onTap: () => setState(() => _domain = d)),
               ]),
               const SizedBox(height: 12),

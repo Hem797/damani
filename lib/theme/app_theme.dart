@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// ألوان الهوية — نفس الـ Color Styles في ملف Figma، مع نسخة للوضع الليلي.
 class AppColors {
@@ -16,6 +17,8 @@ class AppColors {
   static Color get primary400 => _c(0xFF34AE96, 0xFF34AE96);
   static Color get primary500 => _c(0xFF13957E, 0xFF1BA88E);
   static Color get primary600 => _c(0xFF0C7A68, 0xFF1A9C83);
+  /// خلفية عليها نص أبيض: primary600 الليلي فاتح والأبيض عليه ما ينقرا زين.
+  static Color get primaryFill => _c(0xFF0C7A68, 0xFF14806C);
   static Color get primary700 => _c(0xFF0A6255, 0xFF5CD0B5);
   static Color get primary800 => _c(0xFF094E45, 0xFF8FE0CC);
   static Color get primary900 => _c(0xFF073B35, 0xFFC2F0E4);
@@ -33,6 +36,9 @@ class AppColors {
   static Color get warningText => _c(0xFF9A5B05, 0xFFF5B656);
   static Color get danger50 => _c(0xFFFDECEC, 0xFF3A1B1D);
   static const danger500 = Color(0xFFE5484D);
+  /// نص أحمر (danger500 للأيقونات والحدود بس: تباينه ما يكفي للنص).
+  static Color get dangerText => _c(0xFFC42B31, 0xFFFF7478);
+  static const dangerFill = Color(0xFFD1343A);
   static Color get info50 => _c(0xFFE8F0FE, 0xFF172743);
   static const info500 = Color(0xFF3B82F6);
 
@@ -44,7 +50,7 @@ class AppColors {
   static Color get keypad => _c(0xFFE3E8E6, 0xFF1B2724);
   static Color get textPrimary => _c(0xFF10201D, 0xFFE6F0ED);
   static Color get textSecondary => _c(0xFF5A6B67, 0xFFA3B5B0);
-  static Color get textTertiary => _c(0xFF94A29F, 0xFF71847F);
+  static Color get textTertiary => _c(0xFF62716D, 0xFF8B9E99);
 
   /// خلفية الإشعار السريع (Snackbar): داكنة في الوضعين.
   static Color get toast => _c(0xFF10201D, 0xFF2A3A36);
@@ -78,6 +84,15 @@ enum Tone {
   final int _bg, _fg, _bgDark, _fgDark;
   Color get bg => Color(AppColors.dark ? _bgDark : _bg);
   Color get fg => Color(AppColors.dark ? _fgDark : _fg);
+}
+
+/// أيقونات شريط الحالة: فاتحة فوق الخلفية الغامقة، وغامقة فوق الفاتحة.
+class StatusBar {
+  StatusBar._();
+  /// للشاشات والأجزاء الخضراء اللي تحت شريط الحالة.
+  static Widget onDark({required Widget child}) => AnnotatedRegion<SystemUiOverlayStyle>(value: light, child: child);
+  static const light = SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light);
+  static const dark = SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark);
 }
 
 /// الظلال — نفس Effect Styles في Figma.

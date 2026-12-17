@@ -28,7 +28,7 @@
 
 **الوصف المختصر** (80)
 ```
-احفظ فواتيرك بمسح QR، وتنبيه قبل انتهاء الضمان، وإحصائيات لمصروفاتك.
+احفظ فواتيرك بمسح QR، وتنبيه قبل انتهاء الضمان، وتسجيل لمصاريفك من رسائل البنك.
 ```
 
 **الوصف الكامل** (4000)
@@ -53,6 +53,11 @@
 • إجمالي مشترياتك بالشهر والسنة، ومقارنة بالسنة اللي قبلها.
 • توزيع المصروفات حسب الفئة والمتجر، والضريبة المدفوعة.
 
+💳 مصاريفك اليومية
+• سجّل مشترياتك من رسائل البنك، وتتصنف لحالها: قهوة ومطاعم، بقالة، بنزين، وغيرها.
+• الصق الرسالة أو أضف المصروف يدويًا، أو شغّل التسجيل التلقائي باختيارك.
+• نص الرسالة ورقم البطاقة والرصيد ما ينحفظون، ورموز التحقق تنترك.
+
 🔒 بياناتك لك وحدك
 • قفل التطبيق بالبصمة أو قفل الجوال.
 • حساب بالإيميل يحفظ فواتيرك في السحابة وترجع لو غيّرت جوالك — أو استخدم التطبيق بدون حساب وتبقى بياناتك على جوالك.
@@ -62,9 +67,9 @@
 ✨ وأكثر
 • الوضع الليلي.
 • بحث وفلترة وترتيب للفواتير.
-• واجهة عربية بالكامل.
+• عربي وإنجليزي.
 
-ضماني مشروع طلابي في مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.
+ضماني مشروع طلابي — جامعة القصيم، الكلية التطبيقية بعنيزة.
 ```
 
 **ملاحظات الإصدار** (500)
@@ -73,6 +78,8 @@
 • مسح QR للفواتير الضريبية
 • تنبيهات قبل انتهاء الضمان ومهلة الاسترجاع
 • طلبات الصيانة والإحصائيات
+• مصاريفك اليومية من رسائل البنك
+• عربي وإنجليزي
 • قفل بالبصمة، والوضع الليلي، والنسخ الاحتياطي
 ```
 
@@ -104,9 +111,68 @@
 
 **What's New**: نفس «ملاحظات الإصدار».
 
+> لا تذكر أندرويد ولا Google Play في أي نص أو صورة في App Store (شرط أبل 2.3.10).
+
 **حقوق النشر Copyright**
 ```
 2026 فريق ضماني
+```
+
+---
+
+## English listing (المتجرين يقبلون لغة ثانية)
+
+**App name** (30)
+```
+Damani: Invoices & Warranties
+```
+
+**Short description / Google Play** (80)
+```
+Scan invoice QR codes, get warranty reminders, and track your daily expenses.
+```
+
+**Subtitle / App Store** (30)
+```
+Never miss a warranty again
+```
+
+**Keywords / App Store** (100)
+```
+invoice,receipt,warranty,expense,budget,QR,VAT,ZATCA,repair,return,reminder,Saudi,purchases
+```
+
+**Full description** (4000)
+```
+Damani keeps your purchase invoices and warranties in one place and reminds you before they end.
+
+📷 Add an invoice in seconds
+• Scan the QR code on any Saudi tax invoice, and Damani fills in the store, total, VAT and date.
+• Or take a photo, upload one, or enter it manually.
+• Attach the warranty card and the serial number.
+
+⏰ Reminders before it’s too late
+• 30 days, 7 days and 1 day before a warranty ends.
+• On the last day of the return period.
+
+🔧 Repair requests
+• Prepare a request with the invoice, warranty and problem, and send it to the store by WhatsApp or email.
+• Follow it step by step.
+
+💳 Daily expenses
+• Log purchases from your bank messages, sorted automatically by category.
+• Paste a message, add an expense manually, or choose to turn on automatic logging.
+• Message text, card numbers and balances are never saved, and verification codes are skipped.
+
+📊 See where your money goes
+• Totals by month and year, by category and store, plus VAT paid.
+
+🔒 Your data is yours alone
+• Lock the app with your fingerprint, face or phone passcode.
+• Sign up to keep your invoices if you change phones, or use Damani without an account.
+• No ads and no tracking.
+
+Damani is a student project from Qassim University.
 ```
 
 ---
@@ -115,9 +181,10 @@
 
 ```
 The app is fully usable without an account: on the sign-in screen tap "المتابعة بدون حساب" (Continue without account).
-Sample invoices are pre-loaded on first launch so every screen can be reviewed.
+Sample invoices are pre-loaded on first launch so every screen can be reviewed. The app follows the phone language (Arabic or English); change it in Profile > Language.
 QR scanning reads the Saudi ZATCA e-invoice QR code (TLV/Base64). Without a real invoice, add one manually from the (+) button → "إدخال يدوي".
 Optional account: email/password via Firebase Authentication. Demo account: ⬅️ (أنشئ حساب تجريبي واكتبه هنا بعد ربط Firebase)
 Account deletion: Profile (حسابي) → حذف الحساب.
+Bank messages are optional: Stats > Daily expenses > Paste bank message. Sample: "Purchase, Card 1111, Amount SAR 25.00, At: TEST CAFE". Nothing but the amount, store, date and category is saved.
 No ads, no tracking, no in-app purchases.
 ```

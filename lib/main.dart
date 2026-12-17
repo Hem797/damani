@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'data/auto_sms.dart';
 import 'data/cloud.dart';
 import 'data/device.dart';
 import 'data/image_backup.dart';
@@ -22,7 +23,6 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
   await store.load();
   // أول مرة يفتح التطبيق: نمشي على لغة الجوال. واللي يستخدمه من قبل يبقى عربي لين يغيّرها من «حسابي»
   if (!store.languageChosen) store.setLanguage(!store.onboarded && !store.loggedIn && WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'en' ? 'en' : 'ar');
@@ -127,6 +127,8 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     store.addListener(_sync);
+    AutoSms.onArrived(_checkInbox);
+    Device.onAccessDenied = _accessDenied;
   }
 
   @override
@@ -144,9 +146,24 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       Cloud.instance.onResume();
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null) checkBankInbox(ctx);
+      _checkInbox();
     }
+  }
+
+  void _accessDenied(bool camera) {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+    ScaffoldMessenger.of(ctx)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(camera ? tr('الكاميرا مو مسموحة لضماني', 'Damani isn’t allowed to use the camera') : tr('الصور مو مسموحة لضماني', 'Damani isn’t allowed to use your photos')),
+        action: SnackBarAction(label: tr('الإعدادات', 'Settings'), onPressed: Device.openAppSettings),
+      ));
+  }
+
+  void _checkInbox() {
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null) checkBankInbox(ctx);
   }
 
   /// إذا تغير الوضع (فاتح/داكن) أو اللغة نعيد رسم كل الشاشات المفتوحة.
@@ -172,7 +189,11 @@ class _DamaniAppState extends State<DamaniApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => MaterialApp(
         title: tr('ضماني', 'Damani'),
         navigatorKey: navigatorKey,
-        builder: (context, child) => LockGate(child: ResponsiveFrame(child: child ?? const SizedBox.shrink())),
+        // أيقونات شريط الحالة (الساعة والبطارية) عكس لون الخلفية. الشاشات اللي فوقها أخضر تحط StatusBar.light بنفسها
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: _dark ? StatusBar.light : StatusBar.dark,
+          child: LockGate(child: ResponsiveFrame(child: child ?? const SizedBox.shrink())),
+        ),
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(_dark),
         locale: Locale(Lang.code),

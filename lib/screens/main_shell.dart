@@ -37,7 +37,8 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      Reminders.requestPermission();
+      // نطلب إذن التنبيهات بعد أول فاتورة حقيقية، مو أول ما يفتح التطبيق (إرشادات أبل وقوقل: اطلب الإذن وقت الحاجة)
+      if (!store.isDemo && store.products.isNotEmpty) Reminders.requestPermission();
       final fromNotification = Reminders.launchProductId;
       if (fromNotification != null) {
         Reminders.launchProductId = null;
@@ -193,7 +194,7 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
                       Container(
                         width: 48,
                         height: 48,
-                        decoration: BoxDecoration(color: primary ? AppColors.primary600 : AppColors.bg, borderRadius: BorderRadius.circular(15)),
+                        decoration: BoxDecoration(color: primary ? AppColors.primaryFill : AppColors.bg, borderRadius: BorderRadius.circular(15)),
                         child: Icon(icon, size: 26, color: primary ? Colors.white : AppColors.primary600),
                       ),
                       const SizedBox(width: 12),
@@ -233,7 +234,7 @@ Future<void> showAddInvoiceSheet(BuildContext context) => showModalBottomSheet<v
                   Text(tr('اختر الطريقة المناسبة لك', 'Choose how you’d like to add it'), style: AppText.caption),
                 ]),
               ),
-              CircleIconButton(Icons.close_rounded, size: 38, iconSize: 20, bg: AppColors.bg, bordered: false, onTap: () => Navigator.of(ctx).pop()),
+              CircleIconButton(Icons.close_rounded, label: tr('إغلاق', 'Close'), size: 44, iconSize: 20, bg: AppColors.bg, bordered: false, onTap: () => Navigator.of(ctx).pop()),
             ]),
             const SizedBox(height: 14),
             opt(AddMethod.qr, Icons.qr_code_scanner_rounded, tr('مسح رمز QR', 'Scan QR code'), tr('تعبئة تلقائية لبيانات الفاتورة الضريبية', 'Fills in your tax invoice details automatically'), badge: tr('الأسرع', 'Fastest'), primary: true),
@@ -334,7 +335,13 @@ class HomeTab extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
                 child: Row(children: [
-                  GestureDetector(
+                  Semantics(
+                    container: true,
+                    button: true,
+                    label: tr('حسابي', 'Account'),
+                    excludeSemantics: true,
+                    onTap: () => onTab(3),
+                    child: GestureDetector(
                     onTap: () => onTab(3),
                     child: Container(
                       width: 46,
@@ -343,7 +350,7 @@ class HomeTab extends StatelessWidget {
                       decoration: BoxDecoration(color: AppColors.primary100, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
                       child: Text(store.initial, style: AppText.h2.copyWith(color: AppColors.primary700)),
                     ),
-                  ),
+                  )),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -351,9 +358,9 @@ class HomeTab extends StatelessWidget {
                       Text(store.displayName, style: AppText.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
                     ]),
                   ),
-                  CircleIconButton(Icons.search_rounded, onTap: () => onTab(1)),
+                  CircleIconButton(Icons.search_rounded, label: tr('بحث', 'Search'), onTap: () => onTab(1)),
                   const SizedBox(width: 10),
-                  CircleIconButton(Icons.notifications_none_rounded, badge: unread == 0 ? null : unread, onTap: () => Navigator.of(context).pushNamed(Routes.notifications)),
+                  CircleIconButton(Icons.notifications_none_rounded, label: unread == 0 ? tr('الإشعارات', 'Notifications') : tr('الإشعارات، $unread غير مقروءة', 'Notifications, $unread unread'), badge: unread == 0 ? null : unread, onTap: () => Navigator.of(context).pushNamed(Routes.notifications)),
                 ]),
               ),
               Expanded(
@@ -369,17 +376,17 @@ class HomeTab extends StatelessWidget {
                       _quick(Icons.upload_file_outlined, tr('رفع صورة', 'Upload'), onTap: () => startAdd(context, AddMethod.upload)),
                       _quick(Icons.edit_note_rounded, tr('إدخال يدوي', 'Enter manually'), onTap: () => startAdd(context, AddMethod.manual)),
                     ]),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 13),
                     if (expiring.isNotEmpty) ...[
                       SectionHeader(tr('تنتهي قريبًا', 'Expiring soon'), action: tr('عرض الكل', 'View all'), onAction: () => onTab(1)),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 3),
                       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         for (var i = 0; i < expiring.length; i++) ...[
                           if (i > 0) const SizedBox(width: 12),
                           Expanded(child: _ExpiringCard(expiring[i], onTap: () => Navigator.of(context).pushNamed(Routes.details, arguments: expiring[i].id))),
                         ],
                       ]),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 13),
                     ],
                     SectionHeader(tr('آخر الفواتير', 'Recent invoices'), action: recent.isEmpty ? null : tr('عرض الكل', 'View all'), onAction: () => onTab(1)),
                     const SizedBox(height: 12),
@@ -408,15 +415,15 @@ class HomeTab extends StatelessWidget {
 
   Widget _quick(IconData icon, String label, {bool primary = false, VoidCallback? onTap}) => Expanded(
         child: Semantics(
+          container: true,
           button: true,
-          label: label,
           child: GestureDetector(
             onTap: onTap,
             child: Column(children: [
               Container(
                 width: 60,
                 height: 60,
-                decoration: BoxDecoration(color: primary ? AppColors.primary600 : AppColors.surface, borderRadius: BorderRadius.circular(20), boxShadow: primary ? AppShadows.float : AppShadows.card),
+                decoration: BoxDecoration(color: primary ? AppColors.primaryFill : AppColors.surface, borderRadius: BorderRadius.circular(20), boxShadow: primary ? AppShadows.float : AppShadows.card),
                 child: Icon(icon, size: 26, color: primary ? Colors.white : AppColors.primary600),
               ),
               const SizedBox(height: 8),
@@ -596,7 +603,7 @@ class _InvoicesTabState extends State<InvoicesTab> {
                       for (final (v, l) in [(_Sort.newest, tr('الأحدث أولًا', 'Newest first')), (_Sort.oldest, tr('الأقدم أولًا', 'Oldest first')), (_Sort.priceHigh, tr('الأعلى سعرًا', 'Highest price')), (_Sort.endingSoon, tr('الأقرب انتهاءً', 'Ending soonest'))])
                         PopupMenuItem(value: v, child: Row(children: [Icon(v == _sort ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: AppColors.primary600), const SizedBox(width: 10), Text(l, style: AppText.bodyMedium)])),
                     ],
-                    child: IgnorePointer(child: CircleIconButton(Icons.swap_vert_rounded)),
+                    child: IgnorePointer(child: CircleIconButton(Icons.swap_vert_rounded, label: null)),
                   ),
                 ]),
               ),
@@ -773,9 +780,9 @@ class _StatsTabState extends State<StatsTab> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     itemBuilder: (_) => [for (final y in store.years) PopupMenuItem(value: y, child: Text('$y', style: AppText.bodyMedium))],
                     child: Container(
-                      height: 40,
+                      height: 44,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: AppColors.border)),
+                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(22), border: Border.all(color: AppColors.border)),
                       child: Row(children: [Text('$_year', style: AppText.title.copyWith(fontSize: 13)), Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary)]),
                     ),
                   ),
@@ -790,21 +797,25 @@ class _StatsTabState extends State<StatsTab> {
                       const SizedBox(height: 12),
                     ],
                     Container(
-                      height: 44,
-                      padding: const EdgeInsets.all(4),
+                      height: 50,
+                      padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
                       child: Row(children: [
                         for (final (i, l) in [(0, tr('شهري', 'Monthly')), (1, tr('سنوي', 'Yearly'))])
                           Expanded(
-                            child: GestureDetector(
+                            child: Semantics(
+                              container: true,
+                              button: true,
+                              selected: (i == 1) == _yearly,
+                              child: GestureDetector(
                               onTap: () => setState(() => _yearly = i == 1),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 200),
                                 alignment: Alignment.center,
-                                decoration: BoxDecoration(color: (i == 1) == _yearly ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                                decoration: BoxDecoration(color: (i == 1) == _yearly ? AppColors.primaryFill : Colors.transparent, borderRadius: BorderRadius.circular(11)),
                                 child: Text(l, style: AppText.captionMedium.copyWith(fontSize: 13, fontWeight: (i == 1) == _yearly ? FontWeight.w700 : FontWeight.w500, color: (i == 1) == _yearly ? Colors.white : AppColors.textSecondary)),
                               ),
-                            ),
+                            )),
                           ),
                       ]),
                     ),
@@ -836,7 +847,17 @@ class _StatsTabState extends State<StatsTab> {
                           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                             for (var i = 0; i < shown; i++)
                               Expanded(
-                                child: GestureDetector(
+                                child: Semantics(
+                                  container: true,
+                                  button: true,
+                                  selected: !_yearly && i == _month - 1,
+                                  label: '${monthNames[i]}${tr('،', ',')} ${tr('${fmt(months[i])} ر.س', '${fmt(months[i])} SAR')}',
+                                  excludeSemantics: true,
+                                  onTap: () => setState(() {
+                                    _month = i + 1;
+                                    _yearly = false;
+                                  }),
+                                  child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   onTap: () => setState(() {
                                     _month = i + 1;
@@ -874,7 +895,7 @@ class _StatsTabState extends State<StatsTab> {
                                       ),
                                     ),
                                   ]),
-                                ),
+                                )),
                               ),
                           ]),
                         ),
@@ -1035,7 +1056,7 @@ class ProfileTab extends StatelessWidget {
           content: Text(body, style: AppText.body),
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('إلغاء', 'Cancel'))),
-            TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action, style: TextStyle(color: danger ? AppColors.danger500 : AppColors.primary600, fontWeight: FontWeight.w700))),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action, style: TextStyle(color: danger ? AppColors.dangerText : AppColors.primary600, fontWeight: FontWeight.w700))),
           ],
         ),
       ) ??
@@ -1095,7 +1116,7 @@ class ProfileTab extends StatelessWidget {
         SizedBox(
           height: 236 + top,
           child: Stack(children: [
-            Container(
+            StatusBar.onDark(child: Container(
               height: 196 + top,
               clipBehavior: Clip.antiAlias,
               decoration: const BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.vertical(bottom: Radius.circular(30))),
@@ -1109,7 +1130,7 @@ class ProfileTab extends StatelessWidget {
                       height: 64,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 3)),
-                      child: Text(store.initial, style: AppText.h1.copyWith(fontSize: 28, color: AppColors.primary700)),
+                      child: Text(store.initial, style: AppText.h1.copyWith(fontSize: 28, color: const Color(0xFF0A6255))), // على أبيض في الوضعين
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1121,11 +1142,11 @@ class ProfileTab extends StatelessWidget {
                           Text(cloud.enabled ? tr('بدون حساب — على هذا الجوال', 'No account — on this phone only') : tr('على هذا الجوال', 'On this phone'), style: AppText.captionMedium.copyWith(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
                       ]),
                     ),
-                    CircleIconButton(Icons.edit_outlined, size: 40, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false, onTap: () => _editName(context)),
+                    CircleIconButton(Icons.edit_outlined, label: tr('تعديل الاسم', 'Edit name'), size: 44, iconSize: 20, bg: Colors.white.withValues(alpha: 0.18), color: Colors.white, bordered: false, onTap: () => _editName(context)),
                   ]),
                 ),
               ]),
-            ),
+            )),
             PositionedDirectional(
               start: 20,
               end: 20,
@@ -1231,7 +1252,7 @@ class ProfileTab extends StatelessWidget {
                     applicationName: tr('ضماني', 'Damani'),
                     applicationVersion: '1.0.0',
                     applicationIcon: const ShieldLogo(size: 44),
-                    children: [Text(tr('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع مقرر تطوير تطبيقات الأندرويد — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', 'Never lose an invoice. Never miss a warranty.\n\nAndroid App Development course project — Qassim University, Applied College in Unaizah.\nIbrahim Naeem Alaboudi · Ali Ibrahim Aladl\nSupervised by Dr. Abdulaziz Albaqami'), style: AppText.caption.copyWith(height: 1.7))],
+                    children: [Text(tr('لا فاتورة تضيع، ولا ضمان يفوتك.\n\nمشروع طلابي — جامعة القصيم، الكلية التطبيقية بعنيزة.\nإبراهيم نعيم العبودي · علي إبراهيم العدل\nإشراف: د. عبدالعزيز البقمي', 'Never lose an invoice. Never miss a warranty.\n\nA student project — Qassim University, Applied College in Unaizah.\nIbrahim Naeem Alaboudi · Ali Ibrahim Aladl\nSupervised by Dr. Abdulaziz Albaqami'), style: AppText.caption.copyWith(height: 1.7))],
                   )),
               _tile(Icons.delete_outline_rounded, tr('حذف كل الفواتير', 'Delete all invoices'), danger: true, onTap: () async {
                 if (await _confirm(context, tr('حذف كل الفواتير؟', 'Delete all invoices?'), cloud.signedIn ? tr('بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جوالك ومن حسابك في السحابة، وما تقدر ترجعها.', 'All invoices, warranty requests and expenses will be deleted from this phone and from your cloud account. This can’t be undone.') : tr('بتنحذف كل الفواتير وطلبات الضمان والمصاريف من جهازك، وما تقدر ترجعها.', 'All invoices, warranty requests and expenses will be deleted from this phone. This can’t be undone.'), tr('حذف', 'Delete'), danger: true)) store.clearAll();
@@ -1382,7 +1403,10 @@ class ProfileTab extends StatelessWidget {
 
   Widget _tile(IconData icon, String title, {Tone tone = Tone.primary, String? sub, String? value, bool? toggle, ValueChanged<bool>? onToggle, bool danger = false, bool last = false, VoidCallback? onTap}) {
     final t = danger ? Tone.danger : tone;
-    return InkWell(
+    return Semantics(
+      container: true,
+      toggled: toggle,
+      child: InkWell(
       onTap: onTap ?? (toggle != null ? () => onToggle?.call(!toggle) : null),
       child: Column(children: [
         Padding(
@@ -1392,20 +1416,20 @@ class ProfileTab extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600, color: danger ? AppColors.danger500 : AppColors.textPrimary)),
+                Text(title, style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600, color: danger ? AppColors.dangerText : AppColors.textPrimary)),
                 if (sub != null) Text(sub, style: AppText.caption),
               ]),
             ),
             if (value != null) ...[Text(value, style: AppText.caption), const SizedBox(width: 4)],
             if (toggle != null)
-              AppToggle(value: toggle, onChanged: (v) => onToggle?.call(v))
+              ToggleShape(toggle)
             else if (!danger && onTap != null)
               Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
           ]),
         ),
         if (!last) Divider(height: 1, indent: 50, color: AppColors.divider),
       ]),
-    );
+    ));
   }
 }
 

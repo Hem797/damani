@@ -1,12 +1,16 @@
 // رسائل البنوك: القراءة والتصنيف (أمثلة بأشكال رسائل البنوك السعودية، والأرقام وهمية).
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show instantiateImageCodec;
 
+import 'package:damani/data/auto_sms.dart';
 import 'package:damani/data/bank_sms.dart';
 import 'package:damani/data/store.dart';
 import 'package:damani/screens/expenses_screen.dart';
+import 'package:damani/screens/sms_setup_screen.dart';
 import 'package:damani/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -86,6 +90,13 @@ void main() {
       expect(p('شراء\nمبلغ: 99999999 ريال\nلدى: X').$2, SmsSkip.noAmount);
     });
 
+    test('«من المحل» بسطر لحاله هو اسم المحل، و«من حساب» لا', () {
+      String? m(String t) => p(t).$1?.merchant;
+      expect(m('شراء عبر نقاط البيع\nبطاقة 2222 مدى\nبـ 112.50 ريال\nمن PANDA MARKET'), 'PANDA MARKET');
+      expect(m('شراء\nمبلغ 20 SAR\nمن حساب 1111\nلدى: CAFE'), 'CAFE');
+      expect(m('شراء\nمبلغ 20 SAR\nمن بطاقتك الائتمانية'), Expense.unknownMerchant);
+    });
+
     test('بدون اسم محل: «غير معروف»', () {
       expect(p('شراء عبر نقاط البيع بمبلغ 30 ريال').$1!.merchant, 'غير معروف');
     });
@@ -119,9 +130,20 @@ void main() {
       expect(BankInbox.decode(null), isEmpty);
       expect(BankInbox.decode('{oops'), isEmpty);
       expect(BankInbox.decode('{"a":1}'), isEmpty);
-      expect(BankInbox.decode('["a", 5, null, ""]'), ['a']);
-      expect(BankInbox.decode('["${'x' * 5000}"]').single.length, BankSms.maxLength);
+      expect(BankInbox.decode('["a", 5, null, "", {"t":5}, {"at":1}]'), [('a', null)]);
+      expect(BankInbox.decode('["${'x' * 5000}"]').single.$1.length, BankSms.maxLength);
       expect(BankInbox.decode('[${List.filled(80, '"m"').join(',')}]').length, BankInbox.maxPending);
+    });
+
+    test('وقت الوصول ينقرا، والوقت الغلط أو من المستقبل ينترك، والرسائل اللي وصلت وإحنا نقرا ما تضيع', () {
+      final t = DateTime(2026, 12, 1, 9).millisecondsSinceEpoch;
+      expect(BankInbox.decode('[{"t":"a","at":$t}]'), [('a', DateTime(2026, 12, 1, 9))]);
+      for (final bad in ['"x"', '-5', '0', '1.5', '${DateTime(2099).millisecondsSinceEpoch}', 'null']) {
+        expect(BankInbox.decode('[{"t":"a","at":$bad}]'), [('a', null)], reason: bad);
+      }
+      expect(BankInbox.rest('[{"t":"a","at":$t},5,"b",{"t":"c","at":$t}]', 1), '["b",{"t":"c","at":$t}]');
+      expect(BankInbox.rest('["a"]', 1), isNull);
+      expect(BankInbox.rest(null, 0), isNull);
     });
   });
 
@@ -296,41 +318,165 @@ void main() {
       expect((store.expenses.single.amount, store.expenses.single.source), (25.5, 'manual'));
     });
 
-    for (final ios in [true, false]) {
-      testWidgets('دليل الإعداد (${ios ? 'iPhone' : 'Android'}) يبدّل الشرح والصور بين العربي والإنجليزي', (tester) async {
-        // الصور مغلّفة بـ ResizeImage عشان الذاكرة
-        List<String> images() => [
-              for (final i in tester.widgetList<Image>(find.byType(Image)))
-                switch (i.image) { ResizeImage r => (r.imageProvider as AssetImage).assetName, final other => (other as AssetImage).assetName },
-            ];
-        await open(tester, SmsSetupScreen(ios: ios));
-        expect(find.textContaining(ios ? 'الاختصارات' : 'مشاركة'), findsWidgets);
-        expect(find.textContaining('رقم البطاقة'), findsOneWidget);
-        expect(images(), ios ? allOf(isNotEmpty, everyElement(startsWith('assets/guide/ios_'))) : isEmpty);
+    List<String> images(WidgetTester tester) => [
+          for (final i in tester.widgetList<Image>(find.byType(Image)))
+            switch (i.image) { ResizeImage r => (r.imageProvider as AssetImage).assetName, final other => (other as AssetImage).assetName },
+        ];
 
-        await tester.tap(find.text('English'));
+    for (final en in [false, true]) {
+      testWidgets('دليل الآيفون (${en ? 'إنجليزي' : 'عربي'}): صفحة لكل ضغطة من أول خطوة لآخرها، بصورتها', (tester) async {
+        await open(tester, const SmsSetupScreen(ios: true));
+        if (en) await tester.tap(find.text('English'));
         await tester.pumpAndSettle();
-        expect(find.textContaining(ios ? 'Shortcuts' : 'Share'), findsWidgets);
-        expect(find.textContaining('card number'), findsOneWidget);
-        expect(find.textContaining('الاختصارات'), findsNothing);
-        expect(images(), ios ? allOf(isNotEmpty, everyElement(startsWith('assets/guide/en/ios_'))) : isEmpty);
-        expect(Directionality.of(tester.element(find.byType(ListView))), TextDirection.ltr);
-
-        await tester.tap(find.text('عربي'));
+        final steps = en ? SmsSetupScreen.iosStepsEn : SmsSetupScreen.iosStepsAr;
+        expect(find.text(en ? 'Open Shortcuts' : 'افتح «الاختصارات»'), findsNWidgets(2), reason: 'العنوان والزر');
+        for (final (i, s) in steps.indexed) {
+          expect(find.text(en ? 'Step ${i + 1} of ${steps.length}' : 'الخطوة ${i + 1} من ${steps.length}'), findsOneWidget);
+          expect(find.text(s.title), findsWidgets, reason: s.title);
+          expect(images(tester), [s.image]);
+          if (i < steps.length - 1) {
+            await tester.tap(find.text(en ? 'Next' : 'التالي'));
+            await tester.pumpAndSettle();
+          }
+        }
+        expect(find.textContaining(en ? 'card number' : 'رقم البطاقة'), findsOneWidget);
+        // يرجع لورا، ويبدّل اللغة وهو في نفس الخطوة: الشرح والصورة يتبدلون مع بعض
+        await tester.tap(find.text(en ? 'Back' : 'السابق'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('رقم البطاقة'), findsOneWidget);
+        await tester.tap(find.text(en ? 'عربي' : 'English'));
+        await tester.pumpAndSettle();
+        expect(images(tester), [(en ? SmsSetupScreen.iosStepsAr : SmsSetupScreen.iosStepsEn)[steps.length - 2].image]);
+        await tester.tap(find.text(en ? 'التالي' : 'Next'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(en ? 'تم' : 'Done')); // يرجّع الدليل لأول صفحة للمرة الجاية
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });
     }
 
-    test('كل صور الدليل موجودة، وصغيرة (أقل من 60KB)', () {
+    test('كل صور الدليل موجودة وواضحة (1080) وصغيرة، ومقاسها مطابق للمكتوب', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
       expect(SmsSetupScreen.iosStepsEn.length, SmsSetupScreen.iosStepsAr.length);
-      for (final s in [...SmsSetupScreen.iosStepsAr, ...SmsSetupScreen.iosStepsEn]) {
-        final f = File(s.image!);
-        expect(f.existsSync(), isTrue, reason: s.image);
-        expect(f.lengthSync(), lessThan(60 * 1024), reason: s.image);
+      for (final (list, dir) in [(SmsSetupScreen.iosStepsAr, 'assets/guide/'), (SmsSetupScreen.iosStepsEn, 'assets/guide/en/')]) {
+        for (final s in list) {
+          expect(s.image, startsWith('${dir}ios_'));
+          final bytes = File(s.image).readAsBytesSync();
+          expect(bytes.length, lessThan(60 * 1024), reason: s.image);
+          final img = (await (await instantiateImageCodec(bytes)).getNextFrame()).image;
+          expect((img.width, img.height), (s.w.toInt(), s.h.toInt()), reason: s.image);
+          expect(img.width, 1080);
+        }
       }
+      final used = {for (final s in [...SmsSetupScreen.iosStepsAr, ...SmsSetupScreen.iosStepsEn]) s.image};
+      final files = Directory('assets/guide').listSync(recursive: true).whereType<File>().map((f) => f.path).where((f) => !f.endsWith('.DS_Store')).toSet();
+      expect(files, used, reason: 'ولا صورة قديمة زايدة داخل التطبيق');
+    });
+
+    group('أندرويد', () {
+      late List<String> calls;
+      late String answer;
+      late bool declared, granted;
+      setUp(() {
+        calls = [];
+        answer = 'granted';
+        declared = true;
+        granted = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('damani/sms'), (c) async {
+          calls.add(c.method);
+          switch (c.method) {
+            case 'supported':
+              return declared;
+            case 'granted':
+              return granted;
+            case 'request':
+              granted = answer == 'granted';
+              return answer;
+            case 'openSettings':
+              return true;
+          }
+          return null;
+        });
+      });
+      tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('damani/sms'), null));
+
+      testWidgets('الإفصاح يطلع قبل إذن النظام، والرفض أو الإغلاق ما يطلب الإذن', (tester) async {
+        await open(tester, const SmsSetupScreen(ios: false));
+        await tester.pumpAndSettle();
+        expect(find.text('مطفي'), findsOneWidget);
+        for (final close in [
+          () async => tester.tap(find.text('لا، شكرًا')),
+          () async => tester.tapAt(const Offset(10, 10)),
+        ]) {
+          await tester.tap(find.text('تشغيل'));
+          await tester.pumpAndSettle();
+          // شرط Google Play: وش ينقرا، وليش، وحتى والتطبيق مقفل
+          expect(find.textContaining('رسائل SMS الجديدة'), findsOneWidget);
+          expect(find.textContaining('حتى لو التطبيق مقفل'), findsOneWidget);
+          await close();
+          await tester.pumpAndSettle();
+          expect(calls, isNot(contains('request')));
+          expect(store.autoSms, isFalse);
+        }
+        await tester.tap(find.text('تشغيل'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('موافق'));
+        await tester.pumpAndSettle();
+        expect(calls.where((c) => c == 'request').length, 1);
+        expect(store.autoSms, isTrue);
+        expect(find.text('شغّال'), findsOneWidget);
+        expect((await SharedPreferences.getInstance()).getBool(BankInbox.autoKey), isTrue);
+
+        await tester.tap(find.text('إيقاف'));
+        await tester.pumpAndSettle();
+        expect(store.autoSms, isFalse);
+        expect(find.text('مطفي'), findsOneWidget);
+      });
+
+      testWidgets('رفض الإذن يبقيه مطفي، ولو الجوال مانعه يطلع الحل', (tester) async {
+        answer = 'denied';
+        await open(tester, const SmsSetupScreen(ios: false));
+        await tester.pumpAndSettle();
+        Future<void> turnOn() async {
+          await tester.tap(find.text('تشغيل'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('موافق'));
+          await tester.pumpAndSettle();
+        }
+
+        await turnOn();
+        expect(store.autoSms, isFalse);
+        expect(find.text('افتح الإعدادات'), findsNothing);
+        answer = 'blocked';
+        await turnOn();
+        expect(store.autoSms, isFalse);
+        expect(find.textContaining('الإعدادات المقيّدة'), findsOneWidget);
+        await tester.tap(find.text('افتح الإعدادات'));
+        expect(calls.last, 'openSettings');
+      });
+
+      testWidgets('نسخة بدون الإذن: ما فيها زر تشغيل، والمشاركة موجودة، والإنجليزي كامل', (tester) async {
+        declared = false;
+        await open(tester, const SmsSetupScreen(ios: false));
+        await tester.pumpAndSettle();
+        expect(find.text('تشغيل'), findsNothing);
+        expect(find.textContaining('مشاركة'), findsWidgets);
+        await tester.tap(find.text('English'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Share'), findsWidgets);
+        expect(find.textContaining('Damani can’t read your messages'), findsOneWidget);
+        expect(Directionality.of(tester.element(find.byType(ListView))), TextDirection.ltr);
+      });
+
+      test('الإذن انسحب من إعدادات الجوال: يبان مطفي، والخروج من الحساب يطفيه', () async {
+        await AutoSms.enable();
+        expect(await AutoSms.active(), isTrue);
+        granted = false;
+        expect(await AutoSms.active(), isFalse);
+        expect(store.autoSms, isTrue);
+        await store.wipeDevice();
+        expect(store.autoSms, isFalse);
+        expect((await SharedPreferences.getInstance()).containsKey(BankInbox.autoKey), isFalse);
+      });
     });
   });
 }
-

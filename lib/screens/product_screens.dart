@@ -35,7 +35,7 @@ class ProductDetailsScreen extends StatelessWidget {
         content: Text(tr('بتنحذف فاتورة «${p.name}» وتنبيهاتها نهائيًا.', 'The invoice for “${p.name}” and its reminders will be permanently deleted.'), style: AppText.body),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('إلغاء', 'Cancel'))),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('حذف', 'Delete'), style: TextStyle(color: AppColors.danger500, fontWeight: FontWeight.w700))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('حذف', 'Delete'), style: TextStyle(color: AppColors.dangerText, fontWeight: FontWeight.w700))),
         ],
       ),
     );
@@ -82,7 +82,7 @@ class ProductDetailsScreen extends StatelessWidget {
     final expiring = status == WarrantyStatus.expiring;
     final expired = status == WarrantyStatus.expired;
     final isNew = p.addedToday;
-    final strong = expired ? AppColors.danger500 : expiring ? AppColors.warningText : AppColors.successText;
+    final strong = expired ? AppColors.dangerText : expiring ? AppColors.warningText : AppColors.successText;
     final ringColor = expired ? AppColors.danger500 : expiring ? AppColors.warning500 : AppColors.success500;
     final panelColor = expired ? AppColors.danger50 : expiring ? AppColors.warning50 : AppColors.success50;
     final remaining = expired ? 0.0 : (p.daysLeft / p.totalDays).clamp(0.03, 1.0);
@@ -106,14 +106,23 @@ class ProductDetailsScreen extends StatelessWidget {
       if (now != null) store.update(change(now));
     }
 
-    Widget thumb(String label, String? path, bool receipt, ValueChanged<String> onAdd) => Expanded(
+    Widget thumb(String label, String? path, bool receipt, ValueChanged<String> onAdd) {
+      Future<void> open() async {
+        if (path != null) return showImageViewer(context, path);
+        final picked = await Device.pickImageWithSheet(context, title: label);
+        if (picked != null) onAdd(picked);
+      }
+
+      return Expanded(
           child: Column(children: [
-            GestureDetector(
-              onTap: () async {
-                if (path != null) return showImageViewer(context, path);
-                final picked = await Device.pickImageWithSheet(context, title: label);
-                if (picked != null) onAdd(picked);
-              },
+            Semantics(
+              container: true,
+              button: true,
+              label: path != null ? tr('$label، اضغط للتكبير', '$label, tap to enlarge') : tr('إضافة $label', 'Add: $label'),
+              excludeSemantics: true,
+              onTap: open,
+              child: GestureDetector(
+              onTap: open,
               child: Container(
                 height: 96,
                 width: double.infinity,
@@ -152,11 +161,12 @@ class ProductDetailsScreen extends StatelessWidget {
                             Text(tr('إضافة', 'Add'), style: AppText.label.copyWith(fontSize: 11, color: AppColors.primary600)),
                           ]),
               ),
-            ),
+            )),
             const SizedBox(height: 6),
-            Text(label, style: AppText.captionMedium),
+            ExcludeSemantics(child: Text(label, style: AppText.captionMedium)),
           ]),
         );
+    }
 
     Widget contact(IconData icon, String label, VoidCallback onTap) => Expanded(
           child: Material(
@@ -180,7 +190,7 @@ class ProductDetailsScreen extends StatelessWidget {
         bottom: false,
         child: Column(children: [
           TopBar(title: tr('تفاصيل المنتج', 'Product details'), actions: [
-            CircleIconButton(Icons.share_outlined, onTap: () => Device.whatsapp(_summary(p))),
+            CircleIconButton(Icons.share_outlined, label: tr('مشاركة', 'Share'), onTap: () => Device.whatsapp(_summary(p))),
             PopupMenuButton<int>(
               tooltip: tr('المزيد', 'More'),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -194,7 +204,7 @@ class ProductDetailsScreen extends StatelessWidget {
                 PopupMenuItem(value: 1, child: Row(children: [const Icon(Icons.tag_rounded, size: 20), const SizedBox(width: 10), Text(tr('تعديل الرقم التسلسلي', 'Edit serial number'), style: AppText.bodyMedium)])),
                 PopupMenuItem(value: 2, child: Row(children: [const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.danger500), const SizedBox(width: 10), Text(tr('حذف الفاتورة', 'Delete invoice'), style: AppText.bodyMedium.copyWith(color: AppColors.danger500))])),
               ],
-              child: IgnorePointer(child: CircleIconButton(Icons.more_vert_rounded)),
+              child: IgnorePointer(child: CircleIconButton(Icons.more_vert_rounded, label: null)),
             ),
           ]),
           Expanded(
@@ -369,7 +379,7 @@ class ProductDetailsScreen extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => Device.whatsapp(_summary(p)),
-                  child: SizedBox.square(dimension: 52, child: Icon(Icons.ios_share_rounded, color: AppColors.primary700)),
+                  child: SizedBox.square(dimension: 52, child: Icon(Icons.ios_share_rounded, semanticLabel: tr('مشاركة', 'Share'), color: AppColors.primary700)),
                 ),
               ),
             ]),

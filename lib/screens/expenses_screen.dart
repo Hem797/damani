@@ -1,6 +1,3 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/bank_sms.dart';
@@ -12,6 +9,7 @@ import '../main.dart' show Routes;
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
 import 'main_shell.dart' show EmptyState;
+import 'sms_setup_screen.dart';
 
 /// سبب تجاهل رسالة البنك بكلام واضح.
 String smsSkipText(SmsSkip s) => switch (s) {
@@ -103,7 +101,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               TopBar(
                 title: tr('المصاريف', 'Expenses'),
                 subtitle: tr('من رسائل البنك', 'From your bank messages'),
-                actions: [CircleIconButton(Icons.auto_mode_rounded, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SmsSetupScreen())))],
+                actions: [CircleIconButton(Icons.auto_mode_rounded, label: tr('التسجيل التلقائي', 'Automatic logging'), onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SmsSetupScreen())))],
               ),
               Expanded(
                 child: ListView(
@@ -326,7 +324,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
             Text(tr('التصنيف', 'Category'), style: AppText.title),
             if (e != null) Text(tr('نتذكره لـ «${e.merchantName}» المرة الجاية', 'We’ll remember it for “${e.merchantName}” next time'), style: AppText.caption),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: 8, children: [
               for (final c in ExpenseCategory.all) SelectChip(label(c), icon: ExpenseCategory.icon(c), selected: _category == c, onTap: () => setState(() => _category = c)),
             ]),
             const SizedBox(height: 16),
@@ -351,216 +349,6 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// خطوة في دليل الإعداد: عنوان قصير، وشرح بسيط، وصورة (من iOS 27 الحقيقي) عليها إطار أحمر على المكان اللي تضغطه.
-typedef SetupStep = ({String title, String text, String? image});
-
-/// خطوات التسجيل التلقائي (مرة وحدة). الزر اللي فوق يبدّل الشرح **والصور** مع بعض:
-/// تطبيق «الاختصارات» يطلع بلغة الجوال، وممكن تختلف عن لغة ضماني.
-class SmsSetupScreen extends StatefulWidget {
-  const SmsSetupScreen({super.key, this.ios});
-
-  /// للاختبارات: نجبر شكل iPhone أو Android.
-  final bool? ios;
-
-  static const iosStepsAr = <SetupStep>[
-    (title: 'افتح «الاختصارات»', text: 'اضغط السهم اللي فوق، بعدين اضغط «التحكم التلقائي».', image: 'assets/guide/ios_1.jpg'),
-    (title: 'اضغط زر +', text: 'الزر اللي تحت في النص.', image: 'assets/guide/ios_2.jpg'),
-    (title: 'اختر «رسالة»', text: 'اضغط «التحكم التلقائي» اللي فوق، وانزل شوي واضغط «رسالة».', image: 'assets/guide/ios_3.jpg'),
-    (title: 'اكتب اسم البنك', text: 'اضغط «المرسل» الفاتح واكتب اسم البنك بالضبط مثل ما يطلع في رسائلك (مثل AlRajhiBank). اضغط زر الإدخال في الكيبورد، وبعدها علامة الصح الزرقاء.', image: 'assets/guide/ios_4.jpg'),
-    (title: 'اكتب كلمة «شراء»', text: 'اضغط «إضافة فلتر»، بعدين اضغط «نص» واكتب: شراء\nلو رسائل بنكك بالإنجليزي، اكتب Purchase بدالها.', image: 'assets/guide/ios_5.jpg'),
-    (title: 'أضف ضماني', text: 'في «بحث» اللي تحت اكتب: ضماني، واضغط «سجّل رسالة بنك في ضماني».', image: 'assets/guide/ios_6.jpg'),
-    (title: 'اربط الرسالة', text: 'اضغط «نص الرسالة» واختر «إدخال الاختصار».', image: 'assets/guide/ios_7.jpg'),
-    (title: 'خلاص!', text: 'اضغط السهم اللي فوق عشان ينحفظ. لازم تشوف الزر أخضر. من الحين أي رسالة شراء من البنك تنسجل لحالها.', image: 'assets/guide/ios_8.jpg'),
-  ];
-
-  /// أسماء الأزرار هنا نفس اللي في آيفون لغته إنجليزي بالضبط.
-  static const iosStepsEn = <SetupStep>[
-    (title: 'Open Shortcuts', text: 'Tap the arrow at the top, then tap “Automation”.', image: 'assets/guide/en/ios_1.jpg'),
-    (title: 'Tap +', text: 'It’s the button at the bottom center. If you see “Describe a shortcut”, tap “Edit” at the top.', image: 'assets/guide/en/ios_2.jpg'),
-    (title: 'Choose “Message”', text: 'Tap “Automation” at the top, scroll down a little and tap “Message”.', image: 'assets/guide/en/ios_3.jpg'),
-    (title: 'Enter your bank’s name', text: 'Tap the lighter “Sender” and type the bank’s name exactly as it appears in your messages (for example, AlRajhiBank). Tap return on the keyboard, then the blue check mark.', image: 'assets/guide/en/ios_4.jpg'),
-    (title: 'Enter the word “Purchase”', text: 'Tap “Add Filter”, then tap “Text” and type: Purchase\nIf your bank texts you in Arabic, type شراء instead.', image: 'assets/guide/en/ios_5.jpg'),
-    (title: 'Add Damani', text: 'In “Search” at the bottom, type Damani, then tap “Log bank message in Damani”.', image: 'assets/guide/en/ios_6.jpg'),
-    (title: 'Connect the message', text: 'Tap “Message Text”. Swipe the bar above the keyboard to the left until you see “Shortcut Input”, and tap it.', image: 'assets/guide/en/ios_7.jpg'),
-    (title: 'That’s it!', text: 'Tap the arrow at the top to save. The switch should be green. From now on, every purchase message from your bank is logged automatically.', image: 'assets/guide/en/ios_8.jpg'),
-  ];
-
-  static const androidStepsAr = <SetupStep>[
-    (title: 'افتح رسالة البنك', text: 'في تطبيق الرسائل، اضغط مطوّل على رسالة الشراء.', image: null),
-    (title: 'اختر «مشاركة»', text: 'وبعدها اختر «ضماني».', image: null),
-    (title: 'خلاص!', text: 'تنسجل الرسالة وتتصنف لحالها.', image: null),
-  ];
-
-  static const androidStepsEn = <SetupStep>[
-    (title: 'Open the bank message', text: 'In your messages app, touch and hold the purchase message.', image: null),
-    (title: 'Tap “Share”', text: 'Then choose “Damani”.', image: null),
-    (title: 'That’s it!', text: 'The purchase is logged and sorted automatically.', image: null),
-  ];
-
-  @override
-  State<SmsSetupScreen> createState() => _SmsSetupScreenState();
-}
-
-class _SmsSetupScreenState extends State<SmsSetupScreen> {
-  /// يبدأ بلغة التطبيق.
-  bool _en = Lang.en;
-
-  String _t(String ar, String en) => _en ? en : ar;
-
-  @override
-  Widget build(BuildContext context) {
-    final isIos = widget.ios ?? (!kIsWeb && Platform.isIOS);
-    final steps = isIos ? (_en ? SmsSetupScreen.iosStepsEn : SmsSetupScreen.iosStepsAr) : (_en ? SmsSetupScreen.androidStepsEn : SmsSetupScreen.androidStepsAr);
-    return Directionality(
-      textDirection: _en ? TextDirection.ltr : TextDirection.rtl,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(children: [
-            TopBar(title: _t('التسجيل التلقائي', 'Automatic logging'), subtitle: isIos ? _t('iPhone — مرة وحدة وخلاص', 'iPhone — set up once') : 'Android'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-              child: GuideLanguageSwitch(english: _en, onChanged: (v) => setState(() => _en = v)),
-            ),
-            Expanded(
-              child: ListView(
-                key: ValueKey(_en),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                children: [
-                  for (final (i, s) in steps.indexed) Padding(padding: const EdgeInsets.only(bottom: 12), child: _StepCard(number: i + 1, step: s, zoomLabel: _t('صورة الخطوة ${i + 1} — اضغط للتكبير', 'Picture for step ${i + 1} — tap to enlarge'))),
-                  if (isIos)
-                    AppCard(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(_t('نصايح', 'Tips'), style: AppText.title),
-                        const SizedBox(height: 6),
-                        Text(_t('• عندك أكثر من بنك؟ اضغط + اللي جنب اسم البنك وأضف الثاني.', '• More than one bank? Tap + next to the bank’s name and add the other one.'), style: AppText.caption),
-                        const SizedBox(height: 4),
-                        Text(
-                          _t('• ما اشتغل؟ افتح الاختصار واضغط زر المعلومات (i) تحت، بعدين «الخصوصية»، وتأكد إن «السماح بالتشغيل عند القفل» و«ضماني» شغّالين.',
-                              '• Not working? Open the automation (tap “Edit” if you see it), tap the info button (i) at the bottom, then “Privacy”, and make sure “Allow Running When Locked” and “Damani” are on.'),
-                          style: AppText.caption,
-                        ),
-                      ]),
-                    ),
-                  if (!isIos) Text(_t('القراءة التلقائية للرسائل على أندرويد تحتاج موافقة خاصة من Google Play، فنستخدم المشاركة.', 'Reading messages automatically on Android needs special approval from Google Play, so we use sharing instead.'), style: AppText.caption),
-                  const SizedBox(height: 12),
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary700),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _t('خصوصيتك: ضماني ما يقدر يقرا رسائلك. أنت اللي تحدد وش يوصله، والرسالة تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون رقم البطاقة ولا الرصيد. ورسائل رموز التحقق والحوالات تتجاهل.',
-                            'Your privacy: Damani can’t read your messages. You decide what it receives. Each message is read on your phone, and only the amount, store, date and category are saved — never the card number or balance. Verification codes and transfers are ignored.'),
-                        style: AppText.caption,
-                      ),
-                    ),
-                  ]),
-                ],
-              ),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// زر «عربي | English» فوق الدليل.
-class GuideLanguageSwitch extends StatelessWidget {
-  const GuideLanguageSwitch({super.key, required this.english, required this.onChanged});
-  final bool english;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget side(String name, bool en) {
-      final on = english == en;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: on,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onChanged(en),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: on ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-              child: Text(name, style: AppText.title.copyWith(fontSize: 14, color: on ? Colors.white : AppColors.textSecondary)),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Directionality(
-      textDirection: TextDirection.rtl, // مكان الزرين ثابت مهما كانت اللغة
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
-        child: Row(children: [side('عربي', false), side('English', true)]),
-      ),
-    );
-  }
-}
-
-class _StepCard extends StatelessWidget {
-  const _StepCard({required this.number, required this.step, required this.zoomLabel});
-  final int number;
-  final String zoomLabel;
-  final SetupStep step;
-
-  @override
-  Widget build(BuildContext context) {
-    final image = step.image;
-    return AppCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: AppColors.primary600, shape: BoxShape.circle),
-            child: Text('$number', style: AppText.title.copyWith(color: Colors.white, fontSize: 14)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(step.title, style: AppText.title), const SizedBox(height: 2), Text(step.text, style: AppText.caption)])),
-        ]),
-        if (image != null) ...[
-          const SizedBox(height: 10),
-          Semantics(
-            label: zoomLabel,
-            button: true,
-            child: GestureDetector(
-              onTap: () => showDialog<void>(
-                context: context,
-                barrierColor: Colors.black87,
-                builder: (ctx) => GestureDetector(
-                  onTap: () => Navigator.of(ctx).pop(),
-                  child: InteractiveViewer(maxScale: 4, child: Center(child: Image.asset(image))),
-                ),
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 340),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
-                      child: Image.asset(image, fit: BoxFit.fitWidth, cacheWidth: 680),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ]),
     );
   }
 }

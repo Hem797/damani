@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
+import 'auto_sms.dart';
 import 'image_backup.dart';
 import 'lang.dart';
 import 'photo_clean.dart';
@@ -26,6 +27,9 @@ class Device {
 
   static final _picker = ImagePicker();
 
+  /// المستخدم رافض إذن الكاميرا أو الصور: نقول له وش يسوي بدل ما يضغط الزر وما يصير شي (يتحدد في main.dart).
+  static void Function(bool camera)? onAccessDenied;
+
   /// يختار صورة من الكاميرا أو المعرض ويحفظ نسخة داخل ملفات التطبيق، بدون موقع التصوير ولا بيانات الجوال.
   static Future<String?> pickImage(ImageSource source) async {
     try {
@@ -37,6 +41,7 @@ class Device {
       await cleanTemp(); // منتقي الصور يخلي نسخته الأصلية (ومعها الموقع) في الملفات المؤقتة
       return dest;
     } catch (e) {
+      if (e is PlatformException && e.code.contains('access_denied')) onAccessDenied?.call(source == ImageSource.camera);
       debugPrint('Device.pickImage failed: ${e.runtimeType}');
       return null;
     }
@@ -161,6 +166,20 @@ class Device {
   static Future<bool> link(String url) => _open(Uri.parse(url));
 
   /// «تواصل معنا»: إيميل الدعم إذا محدد، وإلا صفحة المشروع.
+  /// صفحة ضماني في إعدادات الجوال (لو المستخدم رفض إذن وغيّر رأيه).
+  static Future<void> openAppSettings() async {
+    if (kIsWeb) return;
+    if (Platform.isAndroid) {
+      await AutoSms.openSettings();
+      return;
+    }
+    try {
+      await launchUrl(Uri.parse('app-settings:'));
+    } catch (e) {
+      debugPrint('Device.openAppSettings failed: ${e.runtimeType}');
+    }
+  }
+
   static Future<bool> support() => AppInfo.supportEmail.isNotEmpty
       ? email(to: AppInfo.supportEmail, subject: tr('ملاحظة على تطبيق ضماني', 'Feedback on the Damani app'), body: '')
       : link(AppInfo.supportUrl);

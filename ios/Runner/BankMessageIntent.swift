@@ -17,13 +17,14 @@ enum BankInboxStore {
     lock.lock()
     defer { lock.unlock() }
     let defaults = UserDefaults.standard
-    var list: [String] = []
+    var list: [Any] = []
     if let raw = defaults.string(forKey: key), let data = raw.data(using: .utf8),
        let old = try? JSONSerialization.jsonObject(with: data) as? [Any] {
-      list = old.compactMap { $0 as? String }
+      list = old
     }
     guard list.count < maxPending else { return false }
-    list.append(clean)
+    // الوقت: لو الرسالة ما فيها تاريخ، وضماني ما انفتح إلا بعد أيام
+    list.append(["t": clean, "at": Int(Date().timeIntervalSince1970 * 1000)])
     guard let data = try? JSONSerialization.data(withJSONObject: list),
           let json = String(data: data, encoding: .utf8) else { return false }
     defaults.set(json, forKey: key)
@@ -31,7 +32,24 @@ enum BankInboxStore {
   }
 }
 
-/// إجراء في تطبيق «الاختصارات»: أتمتة «رسالة من البنك تحتوي على شراء» ← هذا الإجراء.
+/// يقرر هل الرسالة شراء من بنك، قبل ما ينحفظ منها أي شي (رموز التحقق والحوالات تنترك).
+/// نفس كلمات lib/data/bank_sms.dart بالحرف (test/native_security_test.dart يتأكد إنهم متطابقين).
+enum BankMessageFilter {
+  static let ignore = #"رمز\s*(?:التحقق|التفعيل|الدخول|سري)|كلمة\s*(?:المرور|السر)|\bOTP\b|verification|one[- ]time|حوال|تحويل|transfer|إيداع|ايداع|deposit|راتب|salary|استرداد|مسترد|refund|reversal|عكس\s*عملية|مرفوض|رفض|declined|غير\s*كاف|insufficient|سحب\s*نقدي|cash\s*withdrawal|\bATM\b|صراف"#
+  static let purchase = #"شراء|مشتريات|purchase|\bPOS\b|نقاط\s*البيع|apple\s*pay|أبل\s*باي|ابل\s*باي|مدى\s*باي|mada\s*pay|سداد|مدفوعات|دفع|payment|paid|خصم\s*مبلغ|debited"#
+
+  private static func has(_ pattern: String, _ text: String) -> Bool {
+    text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+  }
+
+  static func accepts(_ raw: String) -> Bool {
+    guard raw.utf16.count <= BankInboxStore.maxLength * 4 else { return false }
+    let text = raw.replacingOccurrences(of: #"[\p{Cc}\p{Cf}\u00A0]"#, with: " ", options: .regularExpression)
+    return !has(ignore, text) && has(purchase, text) && has(#"\p{Nd}"#, text)
+  }
+}
+
+/// إجراء في تطبيق «الاختصارات»: أتمتة «رسالة من البنك» ← هذا الإجراء.
 /// يشتغل بالخلفية بدون ما يفتح التطبيق.
 @available(iOS 16.0, *)
 struct LogBankMessageIntent: AppIntent {
@@ -48,7 +66,7 @@ struct LogBankMessageIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult {
-    BankInboxStore.append(message)
+    if BankMessageFilter.accepts(message) { BankInboxStore.append(message) }
     return .result()
   }
 }

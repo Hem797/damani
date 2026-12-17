@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/cloud.dart';
@@ -91,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
         filled: true,
         fillColor: AppColors.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-        errorStyle: AppText.caption.copyWith(color: AppColors.danger500),
+        errorStyle: AppText.caption.copyWith(color: AppColors.dangerText),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.border)),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.primary500, width: 1.5)),
         errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.danger500)),
@@ -109,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
           constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height),
           child: IntrinsicHeight(
             child: Column(children: [
-              Container(
+              StatusBar.onDark(child: Container(
                 height: 300,
                 width: double.infinity,
                 clipBehavior: Clip.antiAlias,
@@ -140,7 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ]),
-              ),
+              )),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
                 child: Form(
@@ -251,12 +254,12 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const Spacer(),
               Padding(
-                padding: EdgeInsets.fromLTRB(30, 16, 30, 16 + MediaQuery.paddingOf(context).bottom),
+                padding: EdgeInsets.fromLTRB(30, 4, 30, 4 + MediaQuery.paddingOf(context).bottom),
                 child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(tr('بالمتابعة، أنت توافق على ', 'By continuing, you agree to the '), style: AppText.caption.copyWith(color: AppColors.textTertiary)),
                   InkWell(
                     onTap: () => Navigator.of(context).pushNamed(Routes.privacy),
-                    child: Text(tr('الشروط وسياسة الخصوصية', 'Terms & Privacy Policy'), style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600)),
+                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Text(tr('الشروط وسياسة الخصوصية', 'Terms & Privacy Policy'), style: AppText.caption.copyWith(color: AppColors.primary600, fontWeight: FontWeight.w600))),
                   ),
                 ]),
               ),
@@ -272,7 +275,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _trust(IconData i, String t) => Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: const Color(0xFF08564B).withValues(alpha: 0.45), borderRadius: BorderRadius.circular(14)),
         child: Row(children: [Icon(i, size: 14, color: Colors.white), const SizedBox(width: 5), Text(t, style: AppText.label.copyWith(fontWeight: FontWeight.w500, color: Colors.white))]),
       );
 }
@@ -286,7 +289,9 @@ class PrivacyScreen extends StatelessWidget {
     (tr('وش نحفظ؟', 'What do we save?'), tr('فواتيرك وبيانات الضمان وطلبات الصيانة والمصاريف اللي تضيفها، واسمك، وصور الفواتير وبطاقات الضمان وصور طلبات الصيانة.', 'The invoices, warranty details, repair requests and expenses you add, your name, and photos of your invoices, warranty cards and repair requests.')),
     (tr('وين تنحفظ؟', 'Where is it saved?'), tr('على جوالك دائمًا. وإذا سجّلت بإيميلك، تنحفظ نسخة من بياناتك (بدون الصور) في حسابك على Google Firebase، عشان ترجع لو غيّرت جوالك. وصورك تبقى على جوالك بس وما ترتفع لأي مكان.', 'Always on your phone. If you sign up with your email, a copy of your data (without photos) is saved to your account on Google Firebase, so you get it back if you change phones. Your photos stay on your phone and are never uploaded.')),
     (tr('الاستيراد من الإيميل', 'Importing from email'), tr('اختياري. لو ربطت Gmail، ناخذ صلاحية قراءة فقط وندوّر في إيميلات نون وأمازون وجرير وإكسترا بس. الإيميلات تنقرا على جوالك وما تنحفظ ولا ترتفع لأي مكان، وما تنحفظ أي فاتورة إلا لما تراجعها وتضغط «حفظ»، وبعدها نلغي الصلاحية.', 'Optional. If you connect Gmail, we get read-only access and search only emails from noon, Amazon, Jarir and eXtra. Emails are read on your phone and are never stored or uploaded. No invoice is saved until you review it and tap “Save”, and then we remove the access.')),
-    (tr('رسائل البنك', 'Bank messages'), tr('اختياري. ضماني ما يقدر يقرا رسائلك؛ أنت اللي ترسل له رسالة الشراء (لصق أو مشاركة أو «الاختصارات»). تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون نص الرسالة ولا رقم البطاقة ولا الرصيد.', 'Optional. Damani can’t read your messages; you send it the purchase message yourself (by pasting, sharing or Shortcuts). It’s read on your phone, and only the amount, store, date and category are saved — never the message text, card number or balance.')),
+    (tr('رسائل البنك', 'Bank messages'), !kIsWeb && Platform.isIOS
+        ? tr('اختياري. ضماني ما يقدر يقرا رسائلك؛ أنت اللي ترسل له رسالة الشراء (لصق، أو أتمتة «الاختصارات» اللي تجهزها). تنقرا على جوالك، وما ينحفظ منها إلا المبلغ والمحل والتاريخ والتصنيف — بدون نص الرسالة ولا رقم البطاقة ولا الرصيد.', 'Optional. Damani can’t read your messages; you send it a purchase message yourself (paste it, or use a Shortcuts automation you set up). It’s read on your phone, and only the amount, store, date and category are saved — never the message text, card number or balance.')
+        : tr('اختياري. بدون إذنك ضماني ما يقدر يقرا رسائلك، وتقدر تلصق رسالة الشراء أو تشاركها بنفسك. ولو شغّلت «التسجيل التلقائي» ووافقت، يقرا رسائل SMS الجديدة بس، حتى لو التطبيق مقفل، عشان يسجّل مشترياتك. الرسائل تنقرا على جوالك، وما ينحفظ إلا المبلغ والمحل والتاريخ والتصنيف — بدون نص الرسالة ولا رقم البطاقة ولا الرصيد، ورموز التحقق والحوالات ورسائل الناس تنترك. توقفه متى ما تبي من نفس الصفحة.', 'Optional. Without your permission Damani can’t read your messages, and you can paste or share a purchase message yourself. If you turn on automatic logging and agree, it reads new SMS messages only, even when the app is closed, to log your purchases. Messages are read on your phone, and only the amount, store, date and category are saved — never the message text, card number or balance. Verification codes, transfers and personal messages are skipped. You can turn it off on the same page at any time.')),
     (tr('مين يقدر يشوفها؟', 'Who can see it?'), tr('أنت بس. قواعد الحماية في قاعدة البيانات تمنع أي حساب ثاني من قراءة بياناتك أو تعديلها، والاتصال مشفّر.', 'Only you. Our database security rules stop any other account from reading or changing your data, and the connection is encrypted.')),
     (tr('ما نبيع ولا نشارك', 'We don’t sell or share'), tr('ما نشارك بياناتك مع أي جهة، وما فيه إعلانات ولا تتبّع.', 'We don’t share your data with anyone. There are no ads and no tracking.')),
     (tr('الكاميرا والصور', 'Camera and photos'), tr('نستخدم الكاميرا لمسح رمز QR وتصوير الفاتورة فقط، وقت ما تطلب أنت.', 'We use the camera only to scan QR codes and photograph invoices, and only when you ask.')),
@@ -314,7 +319,7 @@ class PrivacyScreen extends StatelessWidget {
                   Text(body, style: AppText.body.copyWith(color: AppColors.textSecondary)),
                 ]),
               ),
-            Text(tr('ضماني — مشروع مقرر تطوير تطبيقات الأندرويد، جامعة القصيم.', 'Damani — Android App Development course project, Qassim University.'), style: AppText.caption),
+            Text(tr('ضماني — مشروع طلابي، جامعة القصيم.', 'Damani — a student project, Qassim University.'), style: AppText.caption),
           ],
         ),
       );

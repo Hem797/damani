@@ -25,17 +25,33 @@ class ScanScreen extends StatefulWidget {
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateMixin {
+class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _line = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat(reverse: true);
   final _camera = MobileScannerController(formats: const [BarcodeFormat.qrCode], detectionSpeed: DetectionSpeed.noDuplicates);
   late bool _qrMode = !widget.photoMode;
   bool _flash = false;
   bool _noCamera = false;
+  bool _denied = false; // المستخدم رفض إذن الكاميرا
+  bool _toSettings = false;
   InvoiceDraft? _draft;
   bool _invalid = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// رجع من إعدادات الجوال: يمكن سمح بالكاميرا، فنجرّبها من جديد.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_toSettings) return;
+    setState(() => _toSettings = _denied = _noCamera = false);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _line.dispose();
     _camera.dispose();
     super.dispose();
@@ -81,7 +97,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final d = _draft;
-    return Scaffold(
+    return StatusBar.onDark(child: Scaffold(
       backgroundColor: const Color(0xFF1B2421),
       body: Stack(children: [
         const Positioned.fill(
@@ -97,7 +113,11 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
               onDetect: _onDetect,
               errorBuilder: (context, error) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && !_noCamera) setState(() => _noCamera = true);
+                  if (!mounted || _noCamera) return;
+                  setState(() {
+                    _noCamera = true;
+                    _denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
+                  });
                 });
                 return const SizedBox.shrink();
               },
@@ -109,7 +129,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
           child: Center(
             child: Transform.translate(
               offset: const Offset(0, 30),
-              child: _noCamera ? _Receipt(lineAnim: _line) : _ScanFrame(lineAnim: _line, found: d != null),
+              child: _noCamera && !_denied ? _Receipt(lineAnim: _line) : _ScanFrame(lineAnim: _line, found: d != null),
             ),
           ),
         ),
@@ -120,10 +140,11 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
-                  CircleIconButton(Icons.close_rounded, bg: Colors.white.withValues(alpha: 0.16), color: Colors.white, bordered: false, onTap: () => Navigator.of(context).pop()),
+                  CircleIconButton(Icons.close_rounded, label: tr('إغلاق', 'Close'), bg: Colors.white.withValues(alpha: 0.16), color: Colors.white, bordered: false, onTap: () => Navigator.of(context).pop()),
                   Expanded(child: Text(_qrMode ? tr('امسح رمز الفاتورة', 'Scan the invoice code') : tr('صوّر الفاتورة', 'Photograph the invoice'), textAlign: TextAlign.center, style: AppText.h3.copyWith(color: Colors.white))),
                   CircleIconButton(
                     _flash ? Icons.flashlight_off_rounded : Icons.flashlight_on_rounded,
+                    label: _flash ? tr('إطفاء الكشاف', 'Turn off flashlight') : tr('تشغيل الكشاف', 'Turn on flashlight'),
                     bg: Colors.white.withValues(alpha: _flash ? 0.32 : 0.16),
                     color: Colors.white,
                     bordered: false,
@@ -146,7 +167,9 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
                 Icon(_noCamera ? Icons.videocam_off_outlined : Icons.qr_code_2_rounded, size: 16, color: Colors.white),
                 const SizedBox(width: 6),
                 Text(
-                  _noCamera ? tr('الكاميرا غير متاحة — جرّب بالفاتورة التجريبية', 'Camera not available — try the sample invoice') : (_qrMode ? tr('وجّه الكاميرا نحو رمز QR في الفاتورة', 'Point the camera at the QR code on the invoice') : tr('صوّر الفاتورة كاملة بوضوح', 'Get the whole invoice clearly in the photo')),
+                  _denied
+                      ? tr('الكاميرا مو مسموحة لضماني', 'Damani isn’t allowed to use the camera')
+                      : _noCamera ? tr('الكاميرا غير متاحة — جرّب بالفاتورة التجريبية', 'Camera not available — try the sample invoice') : (_qrMode ? tr('وجّه الكاميرا نحو رمز QR في الفاتورة', 'Point the camera at the QR code on the invoice') : tr('صوّر الفاتورة كاملة بوضوح', 'Get the whole invoice clearly in the photo')),
                   style: AppText.label.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white),
                 ),
               ]),
@@ -168,10 +191,10 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
                 if (_qrMode) _status(d),
                 if (_qrMode) const SizedBox(height: 12),
                 Container(
-                  height: 44,
-                  padding: const EdgeInsets.all(4),
+                  height: 48,
+                  padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
-                  child: Row(children: [
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     _mode(true, Icons.qr_code_scanner_rounded, tr('رمز QR', 'QR code')),
                     const SizedBox(width: 4),
                     _mode(false, Icons.photo_camera_outlined, tr('تصوير', 'Photo')),
@@ -186,7 +209,14 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
                   ])
                 else if (d != null)
                   AppButton(tr('متابعة وإكمال البيانات', 'Continue and fill in details'), icon: Icons.arrow_forward_rounded, onPressed: _continue)
-                else if (_noCamera)
+                else if (_denied) ...[
+                  AppButton(tr('اسمح بالكاميرا من الإعدادات', 'Allow the camera in Settings'), icon: Icons.settings_outlined, onPressed: () {
+                    _toSettings = true;
+                    Device.openAppSettings();
+                  }),
+                  const SizedBox(height: 10),
+                  AppButton(tr('إدخال يدوي بدلًا من المسح', 'Enter manually instead'), kind: ButtonKind.outline, icon: Icons.edit_note_rounded, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.invoiceForm)),
+                ] else if (_noCamera)
                   AppButton(tr('تجربة بالفاتورة التجريبية', 'Try the sample invoice'), icon: Icons.receipt_long_rounded, onPressed: _useDemo)
                 else
                   AppButton(tr('إدخال يدوي بدلًا من المسح', 'Enter manually instead'), kind: ButtonKind.outline, icon: Icons.edit_note_rounded, onPressed: () => Navigator.of(context).pushReplacementNamed(Routes.invoiceForm)),
@@ -195,7 +225,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
           ),
         ),
       ]),
-    );
+    ));
   }
 
   Widget _status(InvoiceDraft? d) {
@@ -229,7 +259,11 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
   Widget _mode(bool qr, IconData icon, String label) {
     final on = _qrMode == qr;
     return Expanded(
-      child: GestureDetector(
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: on,
+        child: GestureDetector(
         onTap: () => setState(() => _qrMode = qr),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -240,7 +274,7 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
             Text(label, style: AppText.captionMedium.copyWith(fontWeight: on ? FontWeight.w600 : FontWeight.w500, color: on ? AppColors.primary700 : AppColors.textSecondary)),
           ]),
         ),
-      ),
+      )),
     );
   }
 }
@@ -412,7 +446,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr('مدة الضمان', 'Warranty period'), style: AppText.h3),
             const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: 8, children: [
               for (final m in const [1, 3, 18, 36, 48, 60, 120]) SelectChip(monthsWord(m), selected: _warrantyMonths == m, onTap: () => Navigator.of(ctx).pop(m)),
             ]),
             const SizedBox(height: 12),
@@ -641,7 +675,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     const SizedBox(height: 14),
                     Text(tr('الفئة', 'Category'), style: AppText.captionMedium),
                     const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
+                    Wrap(spacing: 8, children: [
                       for (var i = 0; i < categories.length; i++)
                         SelectChip(label(categories[i]), height: 34, selected: _category == i, icon: _category == i ? Icons.check_rounded : null, onTap: () => setState(() => _category = i)),
                     ]),
@@ -649,22 +683,26 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     Text(tr('مدة الضمان', 'Warranty period'), style: AppText.captionMedium),
                     const SizedBox(height: 8),
                     Container(
-                      height: 44,
-                      padding: const EdgeInsets.all(4),
+                      height: 48,
+                      padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
                       child: Row(children: [
                         for (var i = 0; i < wLabels.length; i++) ...[
                           if (i > 0) const SizedBox(width: 4),
                           Expanded(
-                            child: GestureDetector(
+                            child: Semantics(
+                              container: true,
+                              button: true,
+                              selected: selected == i,
+                              child: GestureDetector(
                               onTap: () => i == 3 ? _customWarranty() : setState(() => _warrantyMonths = _presets[i]),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 200),
                                 alignment: Alignment.center,
-                                decoration: BoxDecoration(color: selected == i ? AppColors.primary600 : Colors.transparent, borderRadius: BorderRadius.circular(10), boxShadow: selected == i ? AppShadows.card : null),
+                                decoration: BoxDecoration(color: selected == i ? AppColors.primaryFill : Colors.transparent, borderRadius: BorderRadius.circular(10), boxShadow: selected == i ? AppShadows.card : null),
                                 child: FittedBox(fit: BoxFit.scaleDown, child: Text(wLabels[i], style: AppText.captionMedium.copyWith(fontSize: 13, fontWeight: selected == i ? FontWeight.w700 : FontWeight.w500, color: selected == i ? Colors.white : AppColors.textSecondary))),
                               ),
-                            ),
+                            )),
                           ),
                         ],
                       ]),
@@ -705,11 +743,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       Icon(Icons.notifications_active_outlined, size: 20, color: AppColors.primary600),
                       const SizedBox(width: 10),
                       Expanded(child: Text(tr('ذكّرني قبل انتهاء الضمان', 'Remind me before the warranty ends'), style: AppText.title.copyWith(fontSize: 14))),
-                      AppToggle(value: _remind, onChanged: (v) => setState(() => _remind = v)),
+                      AppToggle(label: tr('ذكّرني قبل انتهاء الضمان', 'Remind me before the warranty ends'), value: _remind, onChanged: (v) => setState(() => _remind = v)),
                     ]),
                     if (_remind) ...[
                       const SizedBox(height: 12),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
+                      Wrap(spacing: 8, children: [
                         for (final d in const [30, 7, 1])
                           SelectChip(d == 30 ? tr('30 يوم', '30 days') : d == 7 ? tr('7 أيام', '7 days') : tr('يوم واحد', '1 day'), height: 32, selected: _reminders[d]!, icon: _reminders[d]! ? Icons.check_rounded : null, onTap: () => setState(() => _reminders[d] = !_reminders[d]!)),
                       ]),
@@ -729,7 +767,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       ),
                     ]),
                     const SizedBox(height: 12),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
+                    Wrap(spacing: 8, children: [
                       SelectChip(tr('بدون', 'None'), height: 32, selected: _returnDays == 0, onTap: () => setState(() => _returnDays = 0)),
                       for (final d in _returnPresets)
                         SelectChip(daysWord(d), height: 32, selected: _returnDays == d, icon: _returnDays == d ? Icons.check_rounded : null, onTap: () => setState(() => _returnDays = d)),
@@ -1091,7 +1129,11 @@ class _ClaimScreenState extends State<ClaimScreen> {
     Widget via(int i, IconData icon, String l) {
       final on = _via == i;
       return Expanded(
-        child: GestureDetector(
+        child: Semantics(
+          container: true,
+          button: true,
+          selected: on,
+          child: GestureDetector(
           onTap: () => setState(() => _via = i),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -1103,7 +1145,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
               Text(l, style: AppText.captionMedium.copyWith(fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? AppColors.primary700 : AppColors.textSecondary)),
             ]),
           ),
-        ),
+        )),
       );
     }
 
@@ -1145,7 +1187,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(tr('ما المشكلة في الجهاز؟', 'What’s wrong with the device?'), style: AppText.title),
                     const SizedBox(height: 12),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
+                    Wrap(spacing: 8, children: [
                       for (var i = 0; i < _issues.length; i++) SelectChip(label(_issues[i]), height: 34, selected: _issue == i, icon: _issue == i ? Icons.check_rounded : null, onTap: () => setState(() => _issue = i)),
                     ]),
                     const SizedBox(height: 12),
@@ -1173,14 +1215,19 @@ class _ClaimScreenState extends State<ClaimScreen> {
                           Padding(
                             padding: const EdgeInsetsDirectional.only(end: 8),
                             child: Stack(children: [
-                              GestureDetector(onTap: () => showImageViewer(context, img), child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 78, height: 78, child: AttachmentImage(img)))),
+                              Semantics(button: true, label: tr('صورة المشكلة، اضغط للتكبير', 'Photo of the problem, tap to enlarge'), child: GestureDetector(onTap: () => showImageViewer(context, img), child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 78, height: 78, child: AttachmentImage(img))))),
                               PositionedDirectional(
-                                top: 4,
-                                end: 4,
-                                child: GestureDetector(
+                                top: 0,
+                                end: 0,
+                                child: Semantics(
+                                  container: true,
+                                  button: true,
+                                  label: tr('حذف الصورة', 'Remove photo'),
+                                  child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
                                   onTap: () => setState(() => _images.remove(img)),
-                                  child: Container(width: 22, height: 22, decoration: BoxDecoration(color: AppColors.textPrimary.withValues(alpha: 0.6), shape: BoxShape.circle), child: const Icon(Icons.close_rounded, size: 14, color: Colors.white)),
-                                ),
+                                  child: Container(width: minTap, height: minTap, alignment: AlignmentDirectional.topEnd, padding: const EdgeInsets.all(4), child: Container(width: 22, height: 22, decoration: BoxDecoration(color: AppColors.textPrimary.withValues(alpha: 0.6), shape: BoxShape.circle), child: const Icon(Icons.close_rounded, size: 14, color: Colors.white))),
+                                )),
                               ),
                             ]),
                           ),
@@ -1213,7 +1260,8 @@ class _ClaimScreenState extends State<ClaimScreen> {
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('رسالة الطلب جاهزة', 'Your request is ready'), style: AppText.title), Text(tr('فيها كل بيانات الفاتورة والضمان', 'It includes all the invoice and warranty details'), style: AppText.caption)])),
                       CircleIconButton(
                         Icons.visibility_outlined,
-                        size: 38,
+                        label: tr('معاينة الطلب', 'Preview request'),
+                        size: 44,
                         iconSize: 20,
                         bg: AppColors.bg,
                         bordered: false,
@@ -1484,7 +1532,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 customBorder: const StadiumBorder(),
                 onTap: unread == 0 ? null : () => store.markRead(all),
                 child: Container(
-                  height: 36,
+                  height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(children: [Icon(Icons.done_all_rounded, size: 16, color: AppColors.primary700), const SizedBox(width: 4), Text(tr('قراءة الكل', 'Mark all read'), style: AppText.captionMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.primary700))]),
                 ),
@@ -1492,10 +1540,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ]),
           SizedBox(
-            height: 44,
+            height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               children: [
                 for (final (i, l) in [(0, tr('الكل', 'All')), (1, tr('الضمانات', 'Warranties')), (2, tr('الفواتير', 'Invoices')), (3, tr('طلبات الصيانة', 'Repairs'))]) ...[
                   SelectChip(l, count: i == 0 && unread > 0 ? unread : null, selected: _tab == i, onTap: () => setState(() => _tab = i)),
