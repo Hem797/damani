@@ -182,7 +182,7 @@ class ProfileTab extends StatelessWidget {
                 }),
             ]),
             _group(tr('مواعيدي', 'My dates'), [
-              _tile(Icons.event_available_outlined, tr('مواعيد وثائقي', 'My documents'), tone: Tone.indigo, last: true, sub: tr('الاستمارة والتأمين والإقامة والجواز: ننبهك قبل ما تنتهي', 'Car registration, insurance, Iqama, passport: reminders before they expire'), value: store.docs.isEmpty ? null : '${store.docs.length}', onTap: () => Navigator.of(context).pushNamed(Routes.documents)),
+              _tile(Icons.event_available_outlined, tr('مواعيد وثائقي', 'My documents'), tone: Tone.indigo, last: true, sub: tr('الاستمارة والتأمين والهوية والجواز: ننبهك قبل ما تنتهي', 'Car registration, insurance, ID, passport: reminders before they expire'), value: store.docs.isEmpty ? null : '${store.docs.length}', onTap: () => Navigator.of(context).pushNamed(Routes.documents)),
             ]),
             _group(tr('التفضيلات', 'Preferences'), [
               _tile(Icons.notifications_none_rounded, tr('التنبيهات', 'Reminders'), tone: Tone.gold, sub: Reminders.supported ? tr('تذكير قبل انتهاء الضمان ومهلة الاسترجاع', 'Before a warranty or return period ends') : null, value: reminders == 1 ? tr('منتج واحد', '1 product') : tr('$reminders منتج', '$reminders products'), onTap: () {

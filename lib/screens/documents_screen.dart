@@ -5,7 +5,7 @@ import '../data/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
 
-/// «مواعيد وثائقي»: متى تنتهي الاستمارة والتأمين والإقامة وغيرها، وننبهه قبلها.
+/// «مواعيد وثائقي»: متى تنتهي الاستمارة والتأمين والهوية وغيرها، وننبهه قبلها.
 class DocumentsScreen extends StatelessWidget {
   const DocumentsScreen({super.key});
 
@@ -30,7 +30,7 @@ class DocumentsScreen extends StatelessWidget {
                           child: EmptyState(
                             icon: Icons.event_available_outlined,
                             title: tr('ما أضفت أي وثيقة للحين', 'No documents yet'),
-                            sub: tr('أضف استمارتك أو إقامتك أو جوازك، وننبهك قبل الانتهاء بشهر وأسبوع ويوم', 'Add your car registration, Iqama or passport and we’ll remind you a month, a week and a day before'),
+                            sub: tr('أضف استمارتك أو هويتك أو جوازك، وننبهك قبل الانتهاء بشهر وأسبوع ويوم', 'Add your car registration, ID or passport and we’ll remind you a month, a week and a day before'),
                           ),
                         ),
                       for (final d in docs) _tile(context, d),

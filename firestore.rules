@@ -122,7 +122,8 @@ service cloud.firestore {
       return d.keys().hasOnly(['id', 'kind', 'expires', 'updatedAt'])
         && d.keys().hasAll(['id', 'kind', 'expires', 'updatedAt'])
         && validId(d, docId)
-        && d.kind in ['استمارة السيارة', 'تأمين السيارة', 'رخصة القيادة', 'الإقامة', 'جواز السفر']
+        // «الإقامة» صارت «الهوية»، وتبقى مقبولة عشان النسخ القديمة من التطبيق
+        && d.kind in ['استمارة السيارة', 'تأمين السيارة', 'رخصة القيادة', 'الهوية', 'الإقامة', 'جواز السفر']
         && str(d, 'expires', 40);
     }
 

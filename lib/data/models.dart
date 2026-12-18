@@ -360,14 +360,17 @@ class Claim {
 
 // ─────────────────────────────── الوثائق ───────────────────────────────
 
-/// موعد انتهاء وثيقة (استمارة، إقامة...). النوع والتاريخ بس: ما نطلب رقمها ولا صورتها (القاعدة 13).
+/// موعد انتهاء وثيقة (استمارة، هوية...). النوع والتاريخ بس: ما نطلب رقمها ولا صورتها (القاعدة 13).
 class OfficialDoc {
   const OfficialDoc({required this.id, required this.kind, required this.expires});
   final String id, kind;
   final DateTime expires;
 
   /// نفس القائمة في firestore.rules.
-  static const kinds = ['استمارة السيارة', 'تأمين السيارة', 'رخصة القيادة', 'الإقامة', 'جواز السفر'];
+  static const kinds = ['استمارة السيارة', 'تأمين السيارة', 'رخصة القيادة', 'الهوية', 'جواز السفر'];
+
+  /// «الإقامة» كانت في أول نسخة، وصارت «الهوية»: المحفوظ منها يتحوّل.
+  static const _renamed = {'الإقامة': 'الهوية'};
 
   /// التذكير قبل الانتهاء بعدد الأيام (مثل الضمان).
   static const reminders = [30, 7, 1];
@@ -386,7 +389,7 @@ class OfficialDoc {
   Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'expires': expires.toIso8601String()};
 
   factory OfficialDoc.fromJson(Map<String, dynamic> j) {
-    final kind = j['kind'] as String;
+    final kind = _renamed[j['kind']] ?? j['kind'] as String;
     if (!kinds.contains(kind)) throw const FormatException('kind');
     return OfficialDoc(id: j['id'] as String, kind: kind, expires: dateOnly(safeDate(DateTime.parse(j['expires'] as String))));
   }

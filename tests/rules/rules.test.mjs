@@ -278,6 +278,10 @@ describe('مواعيد الوثائق', () => {
     await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/documents/d1')));
   });
 
+  test('الهوية تنقبل، والإقامة بعد عشان النسخ القديمة من التطبيق', async () => {
+    for (const [id, kind] of [['d4', 'الهوية'], ['d5', 'الإقامة']]) await assertSucceeds(setDoc(doc(alice(), `users/alice/documents/${id}`), paper({ id, kind })));
+  });
+
   test('رقم الوثيقة أو أي حقل زايد ينرفض، والقيم الغلط', async () => {
     const db = alice();
     for (const bad of [{ number: '1234567890' }, { name: 'علي' }, { kind: 'hack' }, { kind: 5 }, { expires: 5 }, { expires: 'x'.repeat(41) }, { id: 'other' }, { updatedAt: Timestamp.fromMillis(0) }]) {

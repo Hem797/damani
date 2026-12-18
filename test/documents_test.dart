@@ -29,7 +29,7 @@ void main() {
   test('تنحفظ وتتعدل وتنحذف، والأقرب أول', () async {
     store
       ..saveDoc(_d('1', 200))
-      ..saveDoc(_d('2', 20, kind: 'الإقامة'));
+      ..saveDoc(_d('2', 20, kind: 'الهوية'));
     expect(store.docs.map((d) => d.id), ['2', '1']);
     store.saveDoc(_d('1', 5));
     await store.load();
@@ -51,11 +51,11 @@ void main() {
   test('تطلع في الإشعارات إذا قربت أو انتهت', () {
     store
       ..saveDoc(_d('1', 200))
-      ..saveDoc(_d('2', 6, kind: 'الإقامة'))
+      ..saveDoc(_d('2', 6, kind: 'الهوية'))
       ..saveDoc(_d('3', -1, kind: 'رخصة القيادة'));
     final n = store.notices.where((n) => n.kind == NoticeKind.document).map((n) => n.title).toList();
     expect(n, hasLength(2));
-    expect(n.join(), allOf(contains('الإقامة'), contains('رخصة القيادة')));
+    expect(n.join(), allOf(contains('الهوية'), contains('رخصة القيادة')));
   });
 
   group('الحساب', () {
@@ -127,6 +127,13 @@ void main() {
     }
   });
 
+  test('«الهوية» بدال «الإقامة»، والإقامة المحفوظة من قبل تنعرض هوية', () {
+    expect(OfficialDoc.kinds, allOf(contains('الهوية'), isNot(contains('الإقامة'))));
+    final old = OfficialDoc.fromJson({'id': '1', 'kind': 'الإقامة', 'expires': '2027-01-01'});
+    expect(old.kind, 'الهوية');
+    expect(old.toJson()['kind'], 'الهوية');
+  });
+
   testWidgets('يضيف وثيقة من حسابي، وتطلع بالأيام الباقية، ويحذفها', (tester) async {
     tester.view
       ..physicalSize = const Size(390, 844)
@@ -142,16 +149,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('إضافة وثيقة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الإقامة'));
+    await tester.tap(find.text('الهوية'));
     await tester.tap(find.text('تاريخ الانتهاء'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حسنًا'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
-    expect(store.docs.single.kind, 'الإقامة');
-    expect(find.text('الإقامة'), findsOneWidget);
-    await tester.tap(find.text('الإقامة'));
+    expect(store.docs.single.kind, 'الهوية');
+    expect(find.text('الهوية'), findsOneWidget);
+    expect(find.text('الإقامة'), findsNothing);
+    await tester.tap(find.text('الهوية'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حذف'));
     await tester.pumpAndSettle();
